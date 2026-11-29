@@ -286,6 +286,7 @@ class _GroupRoomsScreenState extends State<GroupRoomsScreen> {
         builder: (_) => GroupRoomScreen(
           connection: widget.connection,
           rooms: client,
+          gatewayClient: widget.client,
           room: room,
           capabilities: _capabilities,
         ),

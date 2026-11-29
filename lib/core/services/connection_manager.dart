@@ -1738,7 +1738,9 @@ class DashboardClient {
       _resetAuth(ifGeneration: authGeneration);
       return apiGet(endpoint, queryParameters: queryParameters, retried: true);
     }
-    if (res.statusCode != 200) throw DashboardHttpException(res.statusCode);
+    if (res.statusCode != 200) {
+      throw DashboardHttpException(res.statusCode, res.body);
+    }
     return _decodeMapResponse(res);
   }
 
@@ -2022,7 +2024,7 @@ class DashboardClient {
       );
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw DashboardHttpException(res.statusCode);
+      throw DashboardHttpException(res.statusCode, res.body);
     }
   }
 

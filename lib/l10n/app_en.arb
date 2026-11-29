@@ -54,6 +54,7 @@
   "backup_exported": "Backup exported — {destination}",
   "base_url": "Base URL",
   "binary_preview_is_unavailable_download_the_file_to_open_it": "Binary preview is unavailable. Download the file to open it.",
+  "bold_format": "Bold",
   "branch": "Branch",
   "branch_chat": "Branch chat",
   "branch_created_in_hermes_history": "Branch created in Hermes history.",
@@ -86,6 +87,7 @@
   "clear_search": "Clear search",
   "close": "Close",
   "code_copied": "Code copied",
+  "code_format": "Code",
   "coming_next": "Coming next",
   "command": "Command",
   "command_line_chats": "Command-line chats",
@@ -241,6 +243,7 @@
   "input_needed_description": "Hermes asked a question or needs a password or secret.",
   "insert_a_remote_file_reference": "Insert a remote @file reference",
   "invalid_port_number": "Invalid port number.",
+  "italic_format": "Italic",
   "job_paused": "Job paused",
   "job_resumed": "Job resumed",
   "job_triggered": "Job triggered",
@@ -1000,5 +1003,6 @@
   "slash_command_output": "Command output",
   "slash_command_no_output": "The command completed with no output.",
   "slash_command_delivery_unknown": "The command was sent but its reply never arrived. It may still be running on the gateway, so your draft was kept. Check the gateway before retrying.",
-  "slash_command_failed": "The command could not be run."
+  "slash_command_failed": "The command could not be run.",
+  "session_reclaimed_notice": "This session was reclaimed by the server. Reconnecting…"
 }

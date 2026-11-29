@@ -272,6 +272,27 @@ void main() {
     expect(views.last.sessions.single.id, 's1');
   });
 
+  test('does not join a pre-invalidation read after invalidate', () async {
+    final gateway = _FakeGateway(
+      trees: {
+        'p1': _projectNode(sessions: [_sessionRow(id: 's1')]),
+      },
+    );
+    final repo = await _repository(gateway);
+    await repo.refresh();
+
+    gateway.gate = Completer<void>();
+    final first = repo.projectSessions('p1');
+    await Future<void>.delayed(Duration.zero);
+    repo.invalidateProjects();
+    gateway.gate!.complete();
+    await first;
+
+    final second = await repo.projectSessions('p1');
+    expect(gateway.callsTo('projects.project_sessions'), 2);
+    expect(second.sessions.single.id, 's1');
+  });
+
   test('caches each project separately', () async {
     final gateway = _FakeGateway(
       trees: {

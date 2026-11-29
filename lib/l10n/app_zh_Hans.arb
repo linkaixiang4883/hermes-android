@@ -54,6 +54,7 @@
   "backup_exported": "备份已导出 — {destination}",
   "base_url": "基础 URL",
   "binary_preview_is_unavailable_download_the_file_to_open_it": "二进制预览不可用。请下载文件后打开。",
+  "bold_format": "加粗",
   "branch": "分支",
   "branch_chat": "分支聊天",
   "branch_created_in_hermes_history": "已在 Hermes 历史记录中创建分支。",
@@ -86,6 +87,7 @@
   "clear_search": "清除搜索",
   "close": "关闭",
   "code_copied": "代码已复制",
+  "code_format": "代码",
   "coming_next": "敬请期待",
   "command": "命令",
   "command_line_chats": "命令行聊天",
@@ -241,6 +243,7 @@
   "input_needed_description": "Hermes 提出了问题，或需要密码或密钥。",
   "insert_a_remote_file_reference": "插入远程 @file 引用",
   "invalid_port_number": "无效的端口号。",
+  "italic_format": "斜体",
   "job_paused": "任务已暂停",
   "job_resumed": "任务已恢复",
   "job_triggered": "任务已触发",
@@ -832,5 +835,6 @@
   "slash_command_output": "命令输出",
   "slash_command_no_output": "命令已完成，但没有输出。",
   "slash_command_delivery_unknown": "命令已发送，但没有收到回复。它可能仍在网关运行，草稿已保留。重试前请检查网关状态。",
-  "slash_command_failed": "命令执行失败。"
+  "slash_command_failed": "命令执行失败。",
+  "session_reclaimed_notice": "此会话已由服务器回收，正在重新连接…"
 }

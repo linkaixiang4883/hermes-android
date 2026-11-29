@@ -196,6 +196,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Binärvorschau ist nicht verfügbar. Lade die Datei herunter, um sie zu öffnen.';
 
   @override
+  String get bold_format => 'Bold';
+
+  @override
   String get branch => 'Branch';
 
   @override
@@ -309,6 +312,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get code_copied => 'Code kopiert';
+
+  @override
+  String get code_format => 'Code';
 
   @override
   String get coming_next => 'Demnächst';
@@ -889,6 +895,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get invalid_port_number => 'Ungültige Portnummer.';
+
+  @override
+  String get italic_format => 'Italic';
 
   @override
   String get job_paused => 'Job pausiert';
@@ -3021,4 +3030,8 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get slash_command_failed => 'The command could not be run.';
+
+  @override
+  String get session_reclaimed_notice =>
+      'This session was reclaimed by the server. Reconnecting…';
 }

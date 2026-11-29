@@ -277,6 +277,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   PromptNotifier? _promptNotifier;
   TurnCompletionNotifier? _completionNotifier;
   ObservedTurnStore? _observedTurns;
+  final _sessionsChangedTick = ValueNotifier<int>(0);
+  final _sessionsReloadTick = ValueNotifier<int>(0);
+  final _projectsChangedTick = ValueNotifier<int>(0);
   ValueNotifier<List<PendingPrompt>>? _promptBadgeSource;
   VoidCallback? _promptBadgeListener;
   Object? _observedTurnsToken;
@@ -342,7 +345,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     return _sessionsClient().setSessionPinned(
       sessionId: session.id,
       pinned: pinned,
-      profile: widget.connection.gatewayProfile,
+      profile: session.profile ?? widget.connection.gatewayProfile,
     );
   }
 
@@ -351,7 +354,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       sessionId: session.id,
       archived: archived,
       clearPin: archived && session.pinned,
-      profile: widget.connection.gatewayProfile,
+      profile: session.profile ?? widget.connection.gatewayProfile,
     );
   }
 
@@ -677,6 +680,14 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     _observedTurns = observed;
     unawaited(observed.load());
     _observedTurnsToken = client.addGlobalEventListener((event, mobileId) {
+      if (event.type == 'sessions.changed') {
+        _sessionsChangedTick.value++;
+        return;
+      }
+      if (event.type == 'projects.changed') {
+        _projectsChangedTick.value++;
+        return;
+      }
       final gatewayId = event.data['session_id']?.toString() ?? '';
       observed.observe(event, mobileId, title: watcher.titleFor(gatewayId));
     });
@@ -874,6 +885,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
     _promptNotifier?.detach();
     _completionNotifier?.detach();
+    _sessionsChangedTick.dispose();
+    _sessionsReloadTick.dispose();
+    _projectsChangedTick.dispose();
     final observedToken = _observedTurnsToken;
     final observedClient = widget.gatewayRegistry?.existingFor(
       widget.connection.id,
@@ -972,6 +986,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               ? _setSessionArchived
               : null,
           refreshInterval: widget.sessionsRefreshInterval,
+          refreshSignal: _sessionsChangedTick,
+          reloadSignal: _sessionsReloadTick,
           load: _loadWorkspaceSessionsData,
           loadHead: _loadSessionsHead,
           loadMore: _loadMoreWorkspaceSessions,
@@ -1002,6 +1018,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           repository: repository,
           onProjectSelected: (projectId) => _openProject(repository, projectId),
           spaceStore: _spaceStore,
+          refreshSignal: _projectsChangedTick,
         );
       case HermesDestination.crons:
         return CronsPane(
@@ -1164,7 +1181,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             projectName: project.name,
             projectWorkingDirectory: project.workingDirectory,
           ),
-          onNewChat: () => unawaited(_startProjectChat(project)),
+          onNewChat: () => _startProjectChat(project),
           projects: repository.current.projects,
           onMoveSession: (session, targetProjectId) =>
               repository.moveSessionToProject(
@@ -1180,6 +1197,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         ),
       ),
     );
+    if (mounted) {
+      repository.invalidateProjects();
+      _projectsChangedTick.value++;
+      _sessionsReloadTick.value++;
+    }
   }
 
   /// Opens the Home action Inbox. It deliberately reuses the Activity feed but
@@ -1382,6 +1404,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       initialComposerText: initialComposerText,
       initialAttachmentDrafts: initialAttachmentDrafts,
     );
+    // The chat is created on its first send inside ChatScreen; when the route
+    // returns, the project's drill-in cache may already hold the pre-create
+    // view. Invalidate the whole map (source project unknown) and let the
+    // Projects pane refresh its counts.
+    _repository?.invalidateProjects();
+    if (mounted) {
+      _projectsChangedTick.value++;
+      _sessionsReloadTick.value++;
+    }
   }
 
   Future<WorkspaceSessionsData> _loadWorkspaceSessionsData() async {
@@ -1553,6 +1584,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             ? _setSessionArchived
             : null,
         refreshInterval: widget.sessionsRefreshInterval,
+        refreshSignal: _sessionsChangedTick,
+        reloadSignal: _sessionsReloadTick,
         load: _loadWorkspaceSessionsData,
         loadHead: _loadSessionsHead,
         loadMore: _loadMoreWorkspaceSessions,
@@ -1609,6 +1642,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       ..._chatProjectLabels,
       session.id: project.name,
     });
+    if (mounted) _projectsChangedTick.value++;
+    if (mounted) _sessionsReloadTick.value++;
     return project.name;
   }
 
@@ -1646,6 +1681,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       throw StateError(reason);
     }
     await (await _quickChatStore()).promote(session.id);
+    if (mounted) _projectsChangedTick.value++;
+    if (mounted) _sessionsReloadTick.value++;
     if (mounted) {
       setState(() {
         _archivedQuickChats = {

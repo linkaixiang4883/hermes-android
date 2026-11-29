@@ -4,6 +4,46 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.2.8] - 2026-11-30
+
+### Build 3007
+
+- Android versionCode base is `3007` (arm64 effective `30072`).
+- Chat: the composer is now an M3 Expressive floating pill — elevated tonal
+  surface, 28 dp radius, hairline border, soft shadow, and a borderless editor
+  that collapses the outer inset while the IME is open. Send is a filled accent
+  FAB that morphs from a circle to a squircle during a turn; Stop is a separate
+  control and the voice start button yields its slot to Stop while a turn runs.
+  Send stays inert mid-turn: this fork has no mid-turn steering, so the UI does
+  not pretend otherwise.
+- Chat: restored the draft-only formatting row (code / bold / italic) that the
+  V3 shell rebuild had dropped from upstream 3.2.7, with localized labels
+  (English, Simplified and Traditional Chinese; other locales fall back).
+- Chat: the newest completed assistant reply now shows 40 dp quick-action chips
+  (copy, select text, read aloud, regenerate) whenever no turn is running.
+  Long-pressing any chip still opens the full message action sheet.
+- Chat: the whole-page error state scrolls on a foldable cover display with the
+  keyboard open instead of overflowing.
+- Chat history: the transcript hydrates the newest 200 rows and, while that
+  page is dominated by tool rows, pages back with `offset` until the prompt
+  (and enough prose) is in view. A long tool-heavy turn no longer leaves one
+  orphaned final reply on screen with no context.
+- Sessions and Projects (0.23.2 dashboard): mutations now carry the
+  read-modify-write fence (`request_id`, `expected_revision`,
+  `expected_generation`); `revision_conflict` and `stale_generation` re-read
+  the snapshot before retrying; empty `storage` responses stay typed errors.
+  Live `sessions.changed` / `projects.changed` / `groups.changed` events refresh
+  the panes while the pollers stay in place.
+- Projects: labels refresh after create or move; archiving an idle chat queues
+  a full reload when a load is already in flight. `projects.assign_session`
+  remains retired.
+- Tests: 1897 passing; analyze clean.
+
+Fork build `3.2.8+3007`: the version name aligns with upstream `v3.2.8`
+(commit `aec3041`) while the fork keeps its own Android versionCode line.
+PR #271 was ported by hand because this fork's chat screen carries its own i18n
+overlay and transcript state machine.
+
 ## [3.2.7] - 2026-11-10
 
 ### Build 3006

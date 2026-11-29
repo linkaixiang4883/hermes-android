@@ -240,6 +240,82 @@ void main() {
     },
   );
 
+  testWidgets('reloadSignal performs a full load and refreshes project labels', (
+    tester,
+  ) async {
+    var loads = 0;
+    final tick = ValueNotifier<int>(0);
+    addTearDown(tick.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: hermesTheme(Brightness.dark),
+        home: WorkspaceSessionsScreen(
+          title: 'Chats',
+          view: WorkspaceSessionView.all,
+          embedded: true,
+          reloadSignal: tick,
+          load: () async {
+            loads++;
+            return WorkspaceSessionsData(
+              sessions: [_session('s1', 'Project chat')],
+              projectLabels: loads > 1
+                  ? const {'s1': 'hermes-android'}
+                  : const {},
+            );
+          },
+          onOpenSession: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('hermes-android'), findsNothing);
+
+    tick.value++;
+    await tester.pumpAndSettle();
+
+    expect(loads, 2);
+    expect(find.text('hermes-android'), findsOneWidget);
+  });
+
+  testWidgets('sessions.changed signal refreshes the head after debounce', (
+    tester,
+  ) async {
+    var headCalls = 0;
+    final tick = ValueNotifier<int>(0);
+    addTearDown(tick.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: hermesTheme(Brightness.dark),
+        home: WorkspaceSessionsScreen(
+          title: 'Chats',
+          view: WorkspaceSessionView.all,
+          embedded: true,
+          refreshSignal: tick,
+          load: () async => WorkspaceSessionsData(
+            sessions: [_session('old', 'Old chat')],
+          ),
+          loadHead: () async {
+            headCalls++;
+            return [_session('new', 'New chat')];
+          },
+          onOpenSession: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tick.value++;
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(headCalls, 1);
+    expect(find.text('New chat'), findsOneWidget);
+  });
+
   testWidgets('searching drains older pages instead of missing old chats', (
     tester,
   ) async {

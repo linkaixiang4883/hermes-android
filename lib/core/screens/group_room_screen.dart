@@ -20,7 +20,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hermes_android/core/l10n/l10n.dart';
 
 import '../services/connection_manager.dart';
+import '../services/desktop_gateway_client.dart';
 import '../services/group_rooms_client.dart';
+import '../services/ws_client.dart';
 import '../theme/hermes_theme.dart';
 
 typedef GroupRoomStateLoader = Future<GroupRoomState> Function();
@@ -136,6 +138,10 @@ class GroupRoomScreen extends StatefulWidget {
   /// Typed gateway client; required unless the actions are injected.
   final GroupRoomsClient? rooms;
 
+  /// The shared gateway client, when the host has one. Used only for live
+  /// `groups.changed` hints; null keeps the 2s poll as the sole reader.
+  final DesktopGatewayClient? gatewayClient;
+
   /// The room to open, as the list last saw it.
   final GroupRoom room;
 
@@ -189,6 +195,7 @@ class GroupRoomScreen extends StatefulWidget {
     required this.connection,
     required this.room,
     this.rooms,
+    this.gatewayClient,
     this.capabilities,
     this.threadId,
     this.pollInterval = const Duration(seconds: 2),
@@ -230,6 +237,7 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
   bool _continuing = false;
   int _ticks = 0;
   String? _error;
+  Object? _groupChangedToken;
 
   String? _pendingEventId;
   String? _pendingText;
@@ -312,16 +320,40 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
     _store =
         widget.pendingStore ??
         PrefsGroupPendingSendStore(connectionId: widget.connection.id);
+    _groupChangedToken = widget.gatewayClient?.addGlobalEventListener(
+      _onGlobalEvent,
+    );
     unawaited(_bootstrap());
     _poll = Timer.periodic(widget.pollInterval, (_) => unawaited(_tick()));
   }
 
   @override
   void dispose() {
+    final token = _groupChangedToken;
+    if (token != null) widget.gatewayClient?.removeGlobalEventListener(token);
     _poll?.cancel();
     _composer.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  final Set<String> _seenGroupBroadcasts = {};
+
+  void _onGlobalEvent(StreamEvent event, String? mobileSessionId) {
+    if (event.type != 'groups.changed') return;
+    final roomIds = event.data['room_ids'];
+    if (roomIds is List &&
+        !roomIds.map((id) => id.toString()).contains(_roomId)) {
+      return;
+    }
+    final broadcastId = event.data['broadcast_id']?.toString();
+    if (broadcastId != null && broadcastId.isNotEmpty) {
+      if (!_seenGroupBroadcasts.add(broadcastId)) return;
+      if (_seenGroupBroadcasts.length > 64) {
+        _seenGroupBroadcasts.remove(_seenGroupBroadcasts.first);
+      }
+    }
+    unawaited(_pollLog());
   }
 
   // ── Reading the room ───────────────────────────────────────────────────

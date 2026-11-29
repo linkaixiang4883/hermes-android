@@ -196,6 +196,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'L\'aperçu binaire n\'est pas disponible. Téléchargez le fichier pour l\'ouvrir.';
 
   @override
+  String get bold_format => 'Bold';
+
+  @override
   String get branch => 'Branche';
 
   @override
@@ -310,6 +313,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get code_copied => 'Code copié';
+
+  @override
+  String get code_format => 'Code';
 
   @override
   String get coming_next => 'Bientôt disponible';
@@ -887,6 +893,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get invalid_port_number => 'Numéro de port invalide.';
+
+  @override
+  String get italic_format => 'Italic';
 
   @override
   String get job_paused => 'Tâche en pause';
@@ -3020,4 +3029,8 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get slash_command_failed => 'The command could not be run.';
+
+  @override
+  String get session_reclaimed_notice =>
+      'This session was reclaimed by the server. Reconnecting…';
 }

@@ -189,6 +189,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '二进制预览不可用。请下载文件后打开。';
 
   @override
+  String get bold_format => '加粗';
+
+  @override
   String get branch => '分支';
 
   @override
@@ -296,6 +299,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get code_copied => '代码已复制';
+
+  @override
+  String get code_format => '代码';
 
   @override
   String get coming_next => '敬请期待';
@@ -850,6 +856,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get invalid_port_number => '无效的端口号。';
+
+  @override
+  String get italic_format => '斜体';
 
   @override
   String get job_paused => '任务已暂停';
@@ -2912,6 +2921,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get slash_command_failed => '命令执行失败。';
+
+  @override
+  String get session_reclaimed_notice => '此会话已由服务器回收，正在重新连接…';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3099,6 +3111,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '二进制预览不可用。请下载文件后打开。';
 
   @override
+  String get bold_format => '加粗';
+
+  @override
   String get branch => '分支';
 
   @override
@@ -3206,6 +3221,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get code_copied => '代码已复制';
+
+  @override
+  String get code_format => '代码';
 
   @override
   String get coming_next => '敬请期待';
@@ -3760,6 +3778,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get invalid_port_number => '无效的端口号。';
+
+  @override
+  String get italic_format => '斜体';
 
   @override
   String get job_paused => '任务已暂停';
@@ -5822,4 +5843,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get slash_command_failed => '命令执行失败。';
+
+  @override
+  String get session_reclaimed_notice => '此会话已由服务器回收，正在重新连接…';
 }

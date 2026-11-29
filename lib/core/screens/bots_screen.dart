@@ -205,6 +205,7 @@ class _BotsScreenState extends State<BotsScreen> {
           connection: widget.connection,
           room: room,
           rooms: GroupRoomsClient.forGateway(client),
+          gatewayClient: client,
         ),
       ),
     );

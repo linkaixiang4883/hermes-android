@@ -1,0 +1,121 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hermes_android/core/utils/chat_history_paging.dart';
+
+Map<String, dynamic> _row(
+  int id,
+  String role, {
+  String content = 'text',
+  String? kind,
+}) => {
+  'id': id,
+  'role': role,
+  'content': content,
+  'display_kind': ?kind,
+};
+
+Map<String, dynamic> _tool(int id) => _row(id, 'tool', content: '{"ok":true}');
+
+void main() {
+  test('stops after the first page when it already has a user and prose', () async {
+    final page = <Map<String, dynamic>>[
+      _row(1, 'user', content: 'question'),
+      for (var i = 2; i <= 8; i++) _row(i, 'assistant', content: 'answer $i'),
+      for (var i = 9; i <= 200; i++) _tool(i),
+    ];
+    var calls = 0;
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async {
+        calls += 1;
+        expect(offset, 0);
+        return page;
+      },
+    );
+
+    expect(calls, 1);
+    expect(merged, hasLength(200));
+    expect(merged.first['id'], 1);
+  });
+
+  test('pages back while a tool-heavy tail has no user row', () async {
+    final tail = <Map<String, dynamic>>[
+      _row(600, 'assistant', content: 'done'),
+      for (var i = 601; i <= 799; i++) _tool(i),
+    ];
+    final older = <Map<String, dynamic>>[
+      _row(400, 'user', content: 'the prompt'),
+      _row(401, 'assistant', content: 'the reply'),
+      for (var i = 402; i <= 599; i++) _tool(i),
+    ];
+    final offsets = <int>[];
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async {
+        offsets.add(offset);
+        return offset == 0 ? tail : older;
+      },
+    );
+
+    expect(offsets, [0, 200]);
+    expect(merged, hasLength(400));
+    expect(
+      merged.map((row) => row['id']).toList(),
+      List<int>.generate(400, (index) => 400 + index),
+    );
+    expect(
+      merged.any((row) => row['role'] == 'user' && row['id'] == 400),
+      isTrue,
+    );
+  });
+
+  test('stops at a short page even when prose is thin', () async {
+    final page = [for (var i = 1; i <= 12; i++) _tool(i)];
+    var calls = 0;
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async {
+        calls += 1;
+        return page;
+      },
+    );
+
+    expect(calls, 1);
+    expect(merged, hasLength(12));
+  });
+
+  test('dedupes overlapping pages and keeps durable id order', () async {
+    final tail = <Map<String, dynamic>>[
+      _row(299, 'assistant', content: 'tail answer'),
+      for (var i = 100; i <= 298; i++) _tool(i),
+    ];
+    final older = <Map<String, dynamic>>[
+      _row(50, 'user', content: 'older prompt'),
+      _row(51, 'assistant', content: 'older answer'),
+      for (var i = 52; i <= 149; i++) _tool(i),
+    ];
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async => offset == 0 ? tail : older,
+    );
+
+    final ids = merged.map((row) => row['id'] as int).toList();
+    expect(ids, List<int>.generate(250, (index) => 50 + index));
+    expect(ids.toSet(), hasLength(ids.length));
+  });
+
+  test('caps the number of pages fetched', () async {
+    var calls = 0;
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async {
+        calls += 1;
+        return [
+          for (var i = 0; i < 200; i++)
+            _tool(offset * 1000 + i + 1),
+        ];
+      },
+    );
+
+    expect(calls, chatHistoryMaxPages);
+    expect(merged, hasLength(chatHistoryMaxPages * 200));
+  });
+}

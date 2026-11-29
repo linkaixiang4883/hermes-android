@@ -189,6 +189,9 @@ class AppLocalizationsKo extends AppLocalizations {
       '이진 미리보기를 사용할 수 없습니다. 파일을 다운로드하여 여세요.';
 
   @override
+  String get bold_format => 'Bold';
+
+  @override
   String get branch => '분기';
 
   @override
@@ -297,6 +300,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get code_copied => '코드가 복사되었습니다';
+
+  @override
+  String get code_format => 'Code';
 
   @override
   String get coming_next => '예정된 기능';
@@ -854,6 +860,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get invalid_port_number => '유효하지 않은 포트 번호입니다.';
+
+  @override
+  String get italic_format => 'Italic';
 
   @override
   String get job_paused => '작업 일시 중지됨';
@@ -2953,4 +2962,8 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get slash_command_failed => 'The command could not be run.';
+
+  @override
+  String get session_reclaimed_notice =>
+      'This session was reclaimed by the server. Reconnecting…';
 }

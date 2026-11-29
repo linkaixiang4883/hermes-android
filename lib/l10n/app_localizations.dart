@@ -438,6 +438,12 @@ abstract class AppLocalizations {
   /// **'Binary preview is unavailable. Download the file to open it.'**
   String get binary_preview_is_unavailable_download_the_file_to_open_it;
 
+  /// No description provided for @bold_format.
+  ///
+  /// In en, this message translates to:
+  /// **'Bold'**
+  String get bold_format;
+
   /// No description provided for @branch.
   ///
   /// In en, this message translates to:
@@ -629,6 +635,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Code copied'**
   String get code_copied;
+
+  /// No description provided for @code_format.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get code_format;
 
   /// No description provided for @coming_next.
   ///
@@ -1569,6 +1581,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invalid port number.'**
   String get invalid_port_number;
+
+  /// No description provided for @italic_format.
+  ///
+  /// In en, this message translates to:
+  /// **'Italic'**
+  String get italic_format;
 
   /// No description provided for @job_paused.
   ///
@@ -5133,6 +5151,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The command could not be run.'**
   String get slash_command_failed;
+
+  /// No description provided for @session_reclaimed_notice.
+  ///
+  /// In en, this message translates to:
+  /// **'This session was reclaimed by the server. Reconnecting…'**
+  String get session_reclaimed_notice;
 }
 
 class _AppLocalizationsDelegate

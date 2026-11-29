@@ -196,6 +196,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
   GatewayTurnCoordinatorRegistry? _turnCoordinatorRegistry;
   ProjectsGatewayClient? _projects;
   final CapabilityRegistry _capabilities = CapabilityRegistry();
+  bool _gatewayAdvertisesChangeEvents = false;
 
   static const _asyncEventTypes = {
     'background.complete',
@@ -219,6 +220,15 @@ class DesktopGatewayClient implements SlashCommandGateway {
     'turn.error',
     'error',
     'request.cancel',
+    // Server-side lifecycle: an interrupt/reap may drop approvals without a
+    // per-request cancel; a reclaimed session has no further terminal frame.
+    'approval.cancelled',
+    'session.reclaimed',
+    // Session-less change signals: refresh list/project/group caches without
+    // touching the transcript. They are live-only (no seq/replay).
+    'sessions.changed',
+    'projects.changed',
+    'groups.changed',
     // Stream frames of a turn this client did NOT submit. These are the
     // frames a screen following a remote turn renders: without them the
     // rebuilt bubble would freeze at its resume snapshot. Consumers that are
@@ -1306,6 +1316,12 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// gateway instead of failing.
   CapabilityRegistry get capabilities => _capabilities;
 
+  /// Whether the last `gateway.ready` advertised `change_events: true`.
+  ///
+  /// Diagnostic only in this plan; the refresh consumers are event-driven and
+  /// degrade to the existing polling on gateways that never send the signals.
+  bool get gatewayAdvertisesChangeEvents => _gatewayAdvertisesChangeEvents;
+
   /// Opens (or reuses) the gateway socket without binding it to a session.
   Future<WsClient> _connectControl() => _ensureSocket();
 
@@ -1600,6 +1616,13 @@ class DesktopGatewayClient implements SlashCommandGateway {
   void _installAsyncEventBridge(WsClient client) {
     // Every socket greets us with gateway.ready; that greeting is where the
     // capability registry learns what this Hermes instance offers.
+    client.onGatewayReady = (frame) {
+      final params = frame['params'];
+      final payload = params is Map ? params['payload'] : null;
+      if (payload is Map) {
+        _gatewayAdvertisesChangeEvents = payload['change_events'] == true;
+      }
+    };
     _capabilities.bindTo(client);
     _serverRequestClientOrdinals.putIfAbsent(
       client,
@@ -1609,6 +1632,31 @@ class DesktopGatewayClient implements SlashCommandGateway {
     client.onConnectionClosed = () => _forgetServerRequestsFrom(client);
     client.onStreamEvent = (event) {
       if (!shouldBridgeAsyncEvent(event.type)) return;
+      if (event.type == 'approval.cancelled') {
+        _handleApprovalCancelled(event);
+        return;
+      }
+      if (event.type == 'session.reclaimed') {
+        final mobileSessionId = _mobileSessionIdFor(
+          event.data['session_id']?.toString(),
+        ) ?? _mobileSessionIdFor(event.data['stored_session_id']?.toString());
+        if (mobileSessionId != null) {
+          dismissPromptsForSession(mobileSessionId);
+        }
+        _dispatchGlobalEvent(event, mobileSessionId);
+        if (mobileSessionId != null) {
+          _dispatchAsyncEvent(mobileSessionId, event);
+        }
+        return;
+      }
+      if (event.type == 'sessions.changed' ||
+          event.type == 'projects.changed' ||
+          event.type == 'groups.changed') {
+        // These frames carry no session id. Do not let the "single bound
+        // session" fallback in _mobileSessionIdFor attribute them to a chat.
+        _dispatchGlobalEvent(event, null);
+        return;
+      }
       // A settled turn cannot still be waiting on a human. Clearing here (not
       // only in a mounted ChatScreen) is what stops a prompt answered on
       // another surface — which the gateway does not cancel cross-client — from
@@ -1828,7 +1876,11 @@ class DesktopGatewayClient implements SlashCommandGateway {
     return true;
   }
 
-  void _forgetServerRequest(String requestId) {
+  void _forgetServerRequest(
+    String requestId, {
+    bool dispatchQueued = true,
+    bool publish = true,
+  }) {
     final mobileSessionId = _serverRequestMobileSessionIds[requestId];
     _serverRequests.remove(requestId);
     _serverRequestRegisteredAt.remove(requestId);
@@ -1837,8 +1889,10 @@ class DesktopGatewayClient implements SlashCommandGateway {
     _serverRequestEvents.remove(requestId);
     _serverClarifyRemaining.remove(requestId);
     _serverApprovalByMobileSession.removeWhere((_, id) => id == requestId);
-    _publishPendingPrompts();
-    if (mobileSessionId != null) _dispatchQueuedApproval(mobileSessionId);
+    if (publish) _publishPendingPrompts();
+    if (dispatchQueued && mobileSessionId != null) {
+      _dispatchQueuedApproval(mobileSessionId);
+    }
   }
 
   /// Publishes the registry snapshot the notification layer and Activity read.
@@ -2013,16 +2067,122 @@ class DesktopGatewayClient implements SlashCommandGateway {
         if (entry.value == mobileSessionId) entry.key,
     ];
     if (requestIds.isEmpty) return;
+    final cancels = <StreamEvent>[];
     for (final requestId in requestIds) {
-      _serverRequests.remove(requestId);
-      _serverRequestRegisteredAt.remove(requestId);
-      _serverRequestClients.remove(requestId);
-      _serverRequestMobileSessionIds.remove(requestId);
-      _serverRequestEvents.remove(requestId);
-      _serverClarifyRemaining.remove(requestId);
+      final request = _serverRequests[requestId];
+      if (request != null) {
+        cancels.add(
+          StreamEvent(
+            type: 'request.cancel',
+            data: {'id': requestId, 'method': request.method},
+            sessionId: request.params['session_id']?.toString(),
+          ),
+        );
+      }
+      _forgetServerRequest(
+        requestId,
+        dispatchQueued: false,
+        publish: false,
+      );
     }
     _serverApprovalByMobileSession.remove(mobileSessionId);
     _publishPendingPrompts();
+    for (final cancel in cancels) {
+      _dispatchAsyncEvent(mobileSessionId, cancel);
+    }
+    _dispatchQueuedApproval(mobileSessionId);
+  }
+
+  /// Drops only the prompts named by a server-side `approval.cancelled` frame.
+  ///
+  /// The payload's `request_ids` are the approval queue's UUIDs, not this
+  /// client's registry keys (`namespace.n:srq-…`) nor the JSON-RPC wire ids
+  /// (`srq-…`). Match all three: the UUID lives in `request.params['request_id']`.
+  /// Matching only key/wire id would leave every card in place while still
+  /// looking plausible in a fake-payload test.
+  /// Whether any of the three id spaces names this prompt. The server's
+  /// `approval.cancelled.request_ids` are approval UUIDs, not registry keys or
+  /// `srq-…` wire ids.
+  @visibleForTesting
+  static bool promptMatchesRequestIds({
+    required String registryKey,
+    required String wireId,
+    required String approvalId,
+    required Set<String> wanted,
+  }) {
+    return wanted.contains(registryKey) ||
+        wanted.contains(wireId) ||
+        (approvalId.isNotEmpty && wanted.contains(approvalId));
+  }
+
+  void dismissPromptRequestIds(
+    String mobileSessionId,
+    Iterable<String> requestIds, {
+    int? cancelledCount,
+  }) {
+    final wanted = requestIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final matches = <String>[];
+    for (final entry in _serverRequests.entries) {
+      final request = entry.value;
+      final requestMobile = _serverRequestMobileSessionIds[entry.key];
+      if (requestMobile != null && requestMobile != mobileSessionId) {
+        continue;
+      }
+      final paramsId = request.params['request_id']?.toString().trim() ?? '';
+      if (promptMatchesRequestIds(
+        registryKey: entry.key,
+        wireId: request.id,
+        approvalId: paramsId,
+        wanted: wanted,
+      )) {
+        matches.add(entry.key);
+      }
+    }
+    final cancels = <StreamEvent>[];
+    for (final key in matches) {
+      final request = _serverRequests[key];
+      if (request != null) {
+        cancels.add(
+          StreamEvent(
+            type: 'request.cancel',
+            data: {'id': key, 'method': request.method},
+            sessionId: request.params['session_id']?.toString(),
+          ),
+        );
+      }
+      _forgetServerRequest(key, dispatchQueued: false, publish: false);
+    }
+    if (matches.isNotEmpty) _publishPendingPrompts();
+    for (final cancel in cancels) {
+      _dispatchAsyncEvent(mobileSessionId, cancel);
+    }
+    // The server omits entries without a request_id but still counts them.
+    // Only an entirely unnamed frame forces a session-wide fallback; a
+    // partial list is normal on interrupt (request.cancel already removed
+    // those entries), so it must not wipe every prompt in the session.
+    if (wanted.isEmpty && (cancelledCount ?? 0) > 0) {
+      dismissPromptsForSession(mobileSessionId);
+    }
+  }
+
+  void _handleApprovalCancelled(StreamEvent event) {
+    final mobileSessionId = _mobileSessionIdFor(
+      event.data['session_id']?.toString(),
+    ) ?? _mobileSessionIdFor(event.data['stored_session_id']?.toString());
+    if (mobileSessionId == null) return;
+    final rawIds = event.data['request_ids'];
+    final requestIds = rawIds is List
+        ? rawIds.map((id) => id.toString()).toList(growable: false)
+        : const <String>[];
+    final rawCount = event.data['cancelled_count'];
+    dismissPromptRequestIds(
+      mobileSessionId,
+      requestIds,
+      cancelledCount: rawCount is int ? rawCount : null,
+    );
   }
 
   /// Answers a prompt by the gateway's own wire id (`srq-…`).

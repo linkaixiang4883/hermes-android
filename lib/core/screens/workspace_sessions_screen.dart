@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/live_work.dart';
@@ -342,6 +343,16 @@ class WorkspaceSessionsScreen extends StatefulWidget {
   /// production surfaces pass a modest interval.
   final Duration? refreshInterval;
 
+  /// Bumped by the owning workspace when the gateway reports
+  /// `sessions.changed`. The screen owns visibility and the single-flight
+  /// head load, so the signal is consumed here rather than in the shell.
+  final ValueListenable<int>? refreshSignal;
+
+  /// Bumped after a local Project create/move. A head merge keeps the old
+  /// `projectLabels` map, so ownership changes need a full reload (which
+  /// re-reads `projects.tree`) instead of the cheap head refresh.
+  final ValueListenable<int>? reloadSignal;
+
   const WorkspaceSessionsScreen({
     required this.title,
     required this.view,
@@ -357,6 +368,8 @@ class WorkspaceSessionsScreen extends StatefulWidget {
     this.crons = false,
     this.now,
     this.refreshInterval,
+    this.refreshSignal,
+    this.reloadSignal,
     super.key,
   });
 
@@ -378,6 +391,9 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
   /// list is actually visible (not behind a pushed chat, another shell tab,
   /// or a backgrounded app).
   Timer? _refreshTimer;
+  Timer? _changeDebounce;
+  bool _changeRefreshPending = false;
+  bool _fullReloadPending = false;
   bool _visible = true;
 
   /// Coalesces refresh ticks with manual pulls: a slow load must never
@@ -412,7 +428,49 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
+    widget.refreshSignal?.addListener(_onRefreshSignal);
+    widget.reloadSignal?.addListener(_onReloadSignal);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
+    widget.reloadSignal?.removeListener(_onReloadSignal);
+    _changeDebounce?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onRefreshSignal() {
+    _changeDebounce?.cancel();
+    _changeDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      if (_computeVisible()) {
+        if (_loadInFlight) {
+          _changeRefreshPending = true;
+        } else {
+          unawaited(_load(headOnly: true));
+        }
+      } else {
+        _changeRefreshPending = true;
+      }
+    });
+  }
+
+  void _onReloadSignal() {
+    if (!mounted) return;
+    if (_computeVisible()) {
+      if (_loadInFlight) {
+        _fullReloadPending = true;
+      } else {
+        unawaited(_load());
+      }
+    } else {
+      _fullReloadPending = true;
+    }
   }
 
   @override
@@ -444,7 +502,18 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
     _visible = visible;
     _refreshTimer?.cancel();
     _refreshTimer = null;
-    if (becameVisible) unawaited(_refreshPins());
+    if (becameVisible) {
+      if (_fullReloadPending) {
+        _fullReloadPending = false;
+        _changeRefreshPending = false;
+        unawaited(_load());
+      } else if (_changeRefreshPending) {
+        _changeRefreshPending = false;
+        unawaited(_load(headOnly: true));
+      } else {
+        unawaited(_refreshPins());
+      }
+    }
     final interval = widget.refreshInterval;
     if (interval == null || !visible) return;
     _refreshTimer = Timer.periodic(interval, (_) {
@@ -461,14 +530,6 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
     } catch (_) {
       // A failed pin read must not hide conversations on a visible pane.
     }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _refreshTimer?.cancel();
-    _scroll.dispose();
-    super.dispose();
   }
 
   /// Search filters locally, so it must see the whole list. Typing a query
@@ -594,6 +655,14 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
       if (mounted) setState(() => _error = error);
     } finally {
       _loadInFlight = false;
+      if (mounted && _fullReloadPending && _computeVisible()) {
+        _fullReloadPending = false;
+        _changeRefreshPending = false;
+        unawaited(_load());
+      } else if (mounted && _changeRefreshPending && _computeVisible()) {
+        _changeRefreshPending = false;
+        unawaited(_load(headOnly: true));
+      }
     }
   }
 
@@ -726,7 +795,15 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
           setState(() => _pinnedIds = pins);
         }
       }
-      await _load();
+      // The archive write also emits `sessions.changed`, which can start a
+      // head refresh while this action is still awaiting. A full reload must
+      // not be dropped by the single-flight guard, or the archived row stays
+      // visible until the next app run.
+      if (_loadInFlight) {
+        _fullReloadPending = true;
+      } else {
+        await _load();
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

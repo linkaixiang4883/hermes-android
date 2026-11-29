@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/hermes_project.dart';
@@ -17,12 +18,16 @@ import '../services/chat_space_store.dart';
 import '../services/projects_repository.dart';
 import '../theme/hermes_theme.dart';
 import 'hermes_components.dart';
+import 'hermes_shell.dart';
 import 'space_migration_preview.dart';
 
 import 'package:hermes_android/core/l10n/l10n.dart';
 class ProjectsPane extends StatefulWidget {
   final ProjectsRepository repository;
   final ValueChanged<String>? onProjectSelected;
+
+  /// Bumped by the shell when the gateway reports `projects.changed`.
+  final ValueListenable<int>? refreshSignal;
 
   /// The legacy local Spaces store, when this connection still has one.
   ///
@@ -34,6 +39,7 @@ class ProjectsPane extends StatefulWidget {
     required this.repository,
     this.onProjectSelected,
     this.spaceStore,
+    this.refreshSignal,
     super.key,
   });
 
@@ -46,6 +52,8 @@ class _ProjectsPaneState extends State<ProjectsPane> {
   ProjectsView? _view;
   ProjectsTreeOverview _overview = ProjectsTreeOverview.empty;
   ChatSpaceState? _spaces;
+  Timer? _changeDebounce;
+  bool _changeRefreshPending = false;
 
   @override
   void initState() {
@@ -53,13 +61,37 @@ class _ProjectsPaneState extends State<ProjectsPane> {
     _subscription = widget.repository.changes.listen((view) {
       if (mounted) setState(() => _view = view);
     });
+    widget.refreshSignal?.addListener(_onRefreshSignal);
     unawaited(_bootstrap());
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_changeRefreshPending && HermesPaneVisibility.of(context)) {
+      _changeRefreshPending = false;
+      unawaited(_refresh());
+    }
+  }
+
+  @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
+    _changeDebounce?.cancel();
     unawaited(_subscription?.cancel());
     super.dispose();
+  }
+
+  void _onRefreshSignal() {
+    _changeDebounce?.cancel();
+    _changeDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      if (HermesPaneVisibility.of(context)) {
+        unawaited(_refresh());
+      } else {
+        _changeRefreshPending = true;
+      }
+    });
   }
 
   /// Show the cache first so the pane opens with content, then reconcile.

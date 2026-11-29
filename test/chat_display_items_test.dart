@@ -425,4 +425,15 @@ void main() {
       expect(buildChatDisplayItems(messages: const []), isEmpty);
     });
   });
+
+  test('lastChatMessageIndex ignores trailing presentation cards', () {
+    final items = <dynamic>[
+      {'role': 'assistant', 'content': 'answer'},
+      {'role': 'user', 'content': 'next prompt'},
+      'slash-command-notice',
+    ];
+
+    expect(lastChatMessageIndex(items), 1);
+    expect(lastChatMessageIndex(const ['only-card']), -1);
+  });
 }

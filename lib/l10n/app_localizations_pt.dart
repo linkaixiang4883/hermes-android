@@ -196,6 +196,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'A pré-visualização de binários não está disponível. Baixe o arquivo para abri-lo.';
 
   @override
+  String get bold_format => 'Bold';
+
+  @override
   String get branch => 'Ramificação';
 
   @override
@@ -309,6 +312,9 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get code_copied => 'Código copiado';
+
+  @override
+  String get code_format => 'Code';
 
   @override
   String get coming_next => 'Em breve';
@@ -886,6 +892,9 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get invalid_port_number => 'Número de porta inválido.';
+
+  @override
+  String get italic_format => 'Italic';
 
   @override
   String get job_paused => 'Tarefa pausada';
@@ -3016,6 +3025,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get slash_command_failed => 'The command could not be run.';
+
+  @override
+  String get session_reclaimed_notice =>
+      'This session was reclaimed by the server. Reconnecting…';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).

@@ -69,7 +69,7 @@ void main() {
       await tester.pump();
 
       final messagesUri = await httpClient.messagesUri.future;
-      expect(messagesUri.queryParameters, {'limit': '50', 'order': 'latest'});
+      expect(messagesUri.queryParameters, {'limit': '200', 'order': 'latest'});
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('chat-message-composer')))
@@ -99,7 +99,7 @@ void main() {
       httpClient.release();
       final refreshedMessagesUri = await httpClient.refreshedMessagesUri.future;
       expect(refreshedMessagesUri.queryParameters, {
-        'limit': '50',
+        'limit': '200',
         'order': 'latest',
       });
       await tester.pumpAndSettle();

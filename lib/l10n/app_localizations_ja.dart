@@ -190,6 +190,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'バイナリのプレビューはできません。ファイルをダウンロードして開いてください。';
 
   @override
+  String get bold_format => 'Bold';
+
+  @override
   String get branch => 'ブランチ';
 
   @override
@@ -299,6 +302,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get code_copied => 'コードをコピーしました';
+
+  @override
+  String get code_format => 'Code';
 
   @override
   String get coming_next => '近日対応';
@@ -857,6 +863,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get invalid_port_number => 'ポート番号が無効です。';
+
+  @override
+  String get italic_format => 'Italic';
 
   @override
   String get job_paused => 'ジョブを一時停止しました';
@@ -2952,4 +2961,8 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get slash_command_failed => 'The command could not be run.';
+
+  @override
+  String get session_reclaimed_notice =>
+      'This session was reclaimed by the server. Reconnecting…';
 }

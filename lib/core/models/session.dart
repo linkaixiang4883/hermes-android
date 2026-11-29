@@ -156,6 +156,9 @@ class Session {
     // the recency path.
     final isActiveJson = json['is_active'];
     final pinnedRaw = json['pinned'];
+    final archivedRaw = json['archived'];
+    final pinned = pinnedRaw == true || pinnedRaw == 1;
+    final archived = archivedRaw == true || archivedRaw == 1;
     return Session(
       id: json['id'] ?? '',
       title: json['title'] ?? 'Untitled',
@@ -171,8 +174,8 @@ class Session {
       startedAt: startedAt,
       endedAt: endedAt == null ? null : asDouble(endedAt),
       lastActive: lastActive,
-      pinned: pinnedRaw == true,
-      pinKnown: pinnedRaw is bool,
+      pinned: pinned,
+      pinKnown: pinnedRaw is bool || pinnedRaw is int,
       lineageRootId: json['_lineage_root_id'] is String
           ? json['_lineage_root_id'] as String
           : null,
@@ -180,7 +183,7 @@ class Session {
               (json['profile'] as String).trim().isNotEmpty
           ? (json['profile'] as String).trim()
           : null,
-      archived: json['archived'] == true,
+      archived: archived,
       isLocalDraft: false,
     );
   }

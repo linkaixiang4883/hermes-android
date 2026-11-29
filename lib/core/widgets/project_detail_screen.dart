@@ -19,6 +19,8 @@
 /// See `docs/ANDROID_DAILY_DRIVER_ROADMAP.md` (Phase 1).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/hermes_project.dart';
@@ -54,11 +56,12 @@ class ProjectDetailScreen extends StatefulWidget {
   final ProjectSessionsLoader loadSessions;
 
   /// Opens one chat. When null the rows are drawn inert rather than
-  /// fake-tappable.
-  final ValueChanged<Session>? onOpenSession;
+  /// fake-tappable. Awaiting the callback lets the screen refresh its own
+  /// rows after the chat route pops, without a global RouteObserver.
+  final FutureOr<void> Function(Session)? onOpenSession;
 
   /// Starts a chat already scoped to this Project.
-  final VoidCallback? onNewChat;
+  final FutureOr<void> Function()? onNewChat;
 
   /// Server Projects offered as move destinations for existing chats.
   final List<HermesProject> projects;
@@ -142,6 +145,20 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
         _loading = false;
       });
     }
+  }
+
+  Future<void> _openSession(Session session) async {
+    final open = widget.onOpenSession;
+    if (open == null) return;
+    await Future.sync(() => open(session));
+    if (mounted) await _load(refresh: true);
+  }
+
+  Future<void> _startNewChat() async {
+    final start = widget.onNewChat;
+    if (start == null) return;
+    await Future.sync(start);
+    if (mounted) await _load(refresh: true);
   }
 
   Future<void> _chooseMoveDestination(Session session) async {
@@ -485,7 +502,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
           ? null
           : FloatingActionButton.extended(
               key: kProjectNewChatButtonKey,
-              onPressed: widget.onNewChat,
+              onPressed: widget.onNewChat == null ? null : _startNewChat,
               icon: const Icon(Icons.add_rounded),
               label: Text(context.l10n.new_chat_2),
             ),
@@ -614,7 +631,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
                     session: session,
                     onTap: widget.onOpenSession == null
                         ? null
-                        : () => widget.onOpenSession!(session),
+                        : () => _openSession(session),
                     onMove: widget.onMoveSession == null
                         ? null
                         : () => _chooseMoveDestination(session),
@@ -829,7 +846,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
                   HermesSpacing.sm,
                 ),
                 child: HermesCard(
-                  onTap: () => widget.onOpenSession?.call(session),
+                  onTap: () => _openSession(session),
                   child: Row(
                     children: [
                       Expanded(

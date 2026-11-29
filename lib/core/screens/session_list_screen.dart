@@ -712,7 +712,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
         sessionId: session.id,
         archived: !session.archived,
         clearPin: !session.archived && session.pinned,
-        profile: widget.connection.gatewayProfile,
+        profile: session.profile ?? widget.connection.gatewayProfile,
       );
       if (!mounted) return;
       final store = _pinStore;
@@ -788,7 +788,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
           final confirmed = await _client.setSessionPinned(
             sessionId: session.id,
             pinned: nextPinned,
-            profile: widget.connection.gatewayProfile,
+            profile: session.profile ?? widget.connection.gatewayProfile,
           );
           if (!mounted) return;
           if (localPinId != null) {
@@ -1039,7 +1039,10 @@ class _SessionListScreenState extends State<SessionListScreen> {
     setState(() => _deletingSessionIds.add(session.id));
 
     try {
-      await _client.deleteSession(session.id);
+      await _client.deleteSession(
+        session.id,
+        profile: session.profile ?? widget.connection.gatewayProfile,
+      );
       // A deleted session must not leave an orphaned draft behind.
       await ComposerDraftStore.remove(
         connectionId: widget.connection.id,

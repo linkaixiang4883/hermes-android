@@ -86,7 +86,7 @@ Future<void> _pump(
   required Future<ProjectSessionsView> Function({required bool refresh}) load,
   String projectId = 'p1',
   String projectName = 'Hermes Android',
-  ValueChanged<Session>? onOpenSession,
+  FutureOr<void> Function(Session)? onOpenSession,
   List<HermesProject> projects = const [],
   ProjectSessionMover? onMoveSession,
   Future<void> Function(String name)? onRenameProject,
@@ -378,6 +378,36 @@ void main() {
 
     expect(opened, isNotNull);
     expect(opened!.id, 's-42');
+  });
+
+  testWidgets('opening a chat refreshes the rows after the route returns', (
+    tester,
+  ) async {
+    final refreshes = <bool>[];
+    final gate = Completer<void>();
+    await _pump(
+      tester,
+      load: ({required refresh}) async {
+        refreshes.add(refresh);
+        return ProjectSessionsView(
+          projectId: 'p1',
+          tree: _tree(sessions: [_session(id: 's-42')]),
+          sessions: [_session(id: 's-42')],
+          support: ProjectsSupport.native,
+        );
+      },
+      onOpenSession: (_) => gate.future,
+    );
+    await tester.pumpAndSettle();
+    expect(refreshes, [false]);
+
+    await tester.tap(find.text('Ship the Files browser'));
+    await tester.pump();
+    expect(refreshes, [false]);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(refreshes, [false, true]);
   });
 
   testWidgets('moves a chat to another Project and refreshes the list', (

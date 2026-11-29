@@ -242,6 +242,11 @@ class ProjectsRepository {
 
   /// In-flight drill-in reads, so two opens racing each other share one call.
   final _sessionsInFlight = <String, Future<ProjectSessionsView>>{};
+  final _sessionsInFlightGeneration = <String, int>{};
+
+  /// Bumped by every cache invalidation. A read that started before it must
+  /// not write its stale view back over the newer cache.
+  int _sessionsGeneration = 0;
 
   /// Set once the gateway proves it predates `projects.project_sessions`.
   bool _sessionsUnsupported = false;
@@ -258,6 +263,15 @@ class ProjectsRepository {
 
   /// Emits after every state change, including optimistic ones.
   Stream<ProjectsView> get changes => _controller.stream;
+
+  /// Drops both project caches. A create/move can affect a project other than
+  /// the caller's target, so callers invalidate the whole map rather than one
+  /// key.
+  void invalidateProjects() {
+    _sessionsGeneration++;
+    _sessionsCache.clear();
+    _overviewCache = null;
+  }
 
   ProjectsView get current => _current;
 
@@ -607,6 +621,7 @@ class ProjectsRepository {
           : sessionId,
       cwd: folder,
     );
+    invalidateProjects();
     return null;
   }
 
@@ -952,7 +967,7 @@ class ProjectsRepository {
         }
       }
     }
-
+    invalidateProjects();
     return SpaceMigrationResult(
       createdProjects: created,
       alreadyLinked: matched,
@@ -989,21 +1004,30 @@ class ProjectsRepository {
     }
 
     final inFlight = _sessionsInFlight[id];
-    if (inFlight != null) return inFlight;
+    final inFlightGeneration = _sessionsInFlightGeneration[id];
+    if (inFlight != null && inFlightGeneration == _sessionsGeneration) {
+      return inFlight;
+    }
 
-    final request = _readProjectSessions(id, cached);
+    final generation = _sessionsGeneration;
+    final request = _readProjectSessions(id, cached, generation: generation);
     _sessionsInFlight[id] = request;
+    _sessionsInFlightGeneration[id] = generation;
     try {
       return await request;
     } finally {
-      _sessionsInFlight.remove(id);
+      if (identical(_sessionsInFlight[id], request)) {
+        _sessionsInFlight.remove(id);
+        _sessionsInFlightGeneration.remove(id);
+      }
     }
   }
 
   Future<ProjectSessionsView> _readProjectSessions(
     String id,
-    ProjectSessionsView? cached,
-  ) async {
+    ProjectSessionsView? cached, {
+    required int generation,
+  }) async {
     try {
       final tree = await client.projectSessions(id);
       final view = ProjectSessionsView(
@@ -1012,7 +1036,11 @@ class ProjectsRepository {
         sessions: _sessionsOf(tree),
         support: ProjectsSupport.native,
       );
-      _sessionsCache[id] = view;
+      // An invalidation landed while this read was in flight: do not write
+      // the old view back over the newer cache.
+      if (generation == _sessionsGeneration) {
+        _sessionsCache[id] = view;
+      }
       return view;
     } on ProjectsUnsupportedException {
       // Only this call is missing. The Projects list stays exactly as it is:

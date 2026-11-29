@@ -241,6 +241,69 @@ void main() {
   );
 
   test(
+    'Desktop bridge clears an approval by queue uuid on approval.cancelled',
+    () async {
+      final gateway = await _ServerRequestGateway.start(
+        withDashboardAuth: true,
+      );
+      addTearDown(gateway.stop);
+      final client = DesktopGatewayClient.fromConnection(
+        SavedConnection(
+          id: 'approval-cancel-test',
+          label: 'Local fixture',
+          host: 'localhost',
+          port: gateway.port,
+          apiKey: 'fixture-key',
+          useHttps: false,
+          desktopGatewayUrl: 'http://127.0.0.1:${gateway.port}',
+          dashboardUsername: 'user',
+          dashboardPassword: 'pass',
+        ),
+      );
+      addTearDown(client.close);
+      final events = <StreamEvent>[];
+      client.addAsyncEventListener((_, event) => events.add(event));
+      await client.ensureSession('mobile-1');
+
+      gateway.sendServerRequest(
+        id: 'srq-approval',
+        method: 'approval',
+        params: {
+          'session_id': 'runtime-1',
+          'request_id': 'approval-queue-1',
+          'command': 'rm file',
+          'description': 'Delete a file',
+          'choices': ['once', 'deny'],
+        },
+      );
+      await _waitFor(
+        () => events.any((event) => event.type == 'approval.request'),
+      );
+      expect(client.pendingPrompts.value, isNotEmpty);
+
+      gateway.sendEvent(
+        type: 'approval.cancelled',
+        payload: {
+          'session_id': 'runtime-1',
+          'stored_session_id': 'stored-1',
+          'reason': 'interrupt',
+          'cancelled_count': 1,
+          'request_ids': ['approval-queue-1'],
+        },
+      );
+      await _waitFor(
+        () => events.any((event) => event.type == 'request.cancel'),
+      );
+
+      expect(client.pendingPrompts.value, isEmpty);
+      final cancel = events.lastWhere(
+        (event) => event.type == 'request.cancel',
+      );
+      expect(cancel.data['id'], endsWith(':srq-approval'));
+    },
+  );
+
+  test(
     'application recovery socket routes requests and responses end to end',
     () async {
       final gateway = await _ServerRequestGateway.start(
@@ -1078,6 +1141,22 @@ class _ServerRequestGateway {
         'id': id,
         'method': method,
         'params': params,
+      }),
+    );
+  }
+
+  void sendEvent({
+    required String type,
+    Map<String, dynamic> payload = const {},
+    int socketIndex = 0,
+  }) {
+    final socket = _sockets[socketIndex];
+    _safeAdd(
+      socket,
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'method': 'event',
+        'params': {'type': type, 'payload': payload},
       }),
     );
   }

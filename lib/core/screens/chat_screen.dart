@@ -38,6 +38,7 @@ import '../services/turn_notification_service.dart';
 import '../services/notification_prefs.dart';
 import '../services/voice_composer_adapter.dart';
 import '../services/ws_client.dart';
+import '../theme/hermes_theme.dart';
 import '../utils/media_tags.dart';
 import '../models/attachment_draft.dart';
 import '../models/gateway_activity.dart';
@@ -52,6 +53,7 @@ import '../models/session_context.dart';
 import '../models/slash_command.dart';
 import '../models/turn_usage.dart';
 import '../utils/chat_display_items.dart';
+import '../utils/chat_history_paging.dart';
 import '../utils/chat_history_scroll.dart';
 import '../utils/message_content.dart';
 import '../utils/message_time.dart';
@@ -922,7 +924,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _reattachRetryTimer;
   static const _reattachRetryBaseDelay = Duration(milliseconds: 500);
   static const _reattachRetryMaxDelay = Duration(seconds: 30);
-  static const _historyPageSize = 50;
+  static const _historyPageSize = chatHistoryPageSize;
 
   /// Backstop for [releaseClientAfterStreamSettles] on the dispose path: a
   /// stream that never settles must not hold this screen's HTTP client open
@@ -2040,6 +2042,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(_fetchMessages());
   }
 
+  /// A reclaimed session has no further terminal frame. Clear the composer's
+  /// local submit state, then resume-only rebind: `_ensureDesktopSession`
+  /// passes `refresh: true`, which never creates a session.
+  void _handleGatewaySessionReclaimed(StreamEvent event) {
+    if (!mounted) return;
+    final wasFollowing = _followLiveTurn;
+    if (wasFollowing) {
+      // `_exitFollowMode` already refetches the transcript.
+      _exitFollowMode();
+    } else {
+      setState(() {
+        _sending = false;
+        _streaming = false;
+        _localSubmitActive = false;
+        _gatewayTurnStatus = null;
+      });
+      unawaited(_fetchMessages());
+    }
+    unawaited(_ensureDesktopSession(refresh: true));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(content: Text(context.l10n.session_reclaimed_notice)),
+    );
+  }
+
   /// Re-applies the followed turn on top of a transcript that just arrived.
   ///
   /// A history response is authoritative for the COMMITTED rows only: it knows
@@ -2360,6 +2388,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _goToEnd() {
     _applyScrollTarget(const ChatScrollTarget.end());
+    // A lazy list estimates its extent from the rows it has built. Jumping to
+    // that estimate builds the last row, whose real height (quick actions and
+    // bubbles) can exceed it — leaving the button a few pixels short. Settle
+    // on the new extent once the frame has laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final extent = _scrollController.position.maxScrollExtent;
+      if (_scrollController.position.pixels < extent) {
+        _scrollController.jumpTo(extent);
+        _syncEndAffordance(_scrollController.position);
+      }
+    });
   }
 
   void _scheduleScrollTarget(ChatScrollTarget? target) {
@@ -2542,13 +2582,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _getRecentMessages(String sessionId) =>
-      _restClient.getMessages(
+  Future<List<Map<String, dynamic>>> _getRecentMessages(String sessionId) {
+    final profile = widget.session.profile;
+    return loadRecentChatHistory(
+      loadPage: (offset) => _restClient.getMessages(
         sessionId,
         limit: _historyPageSize,
+        offset: offset,
         latest: true,
-        profile: widget.session.profile,
-      );
+        profile: profile,
+      ),
+    );
+  }
 
   /// A remote turn may start while the initial bounded transcript request is
   /// still in flight. Its stale response must not overwrite optimistic or
@@ -4525,6 +4570,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _expireSensitivePrompt(event);
       return;
     }
+    if (event.type == 'session.reclaimed') {
+      _handleGatewaySessionReclaimed(event);
+      return;
+    }
     if (event.type == 'request.cancel') {
       _cancelGatewayServerRequest(event);
       return;
@@ -4683,6 +4732,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       'sudo.request',
       'secret.request',
       'request.cancel',
+      // Lifecycle teardown is not a "notice": if it falls through to
+      // GatewayNotice it is dropped before the reclaimed branch in
+      // [_handleDesktopGatewayEvent] can run.
+      'session.reclaimed',
     };
     if (interactiveTypes.contains(event.type)) {
       _handleDesktopGatewayEvent(event, _responseGeneration);
@@ -5979,6 +6032,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildInputBar({required double availableHeight}) {
+    // The composer pill collapses its outer insets while the IME is open, so
+    // the fixed control budget still holds at 320–344 dp widths.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // Fork has no mid-turn steering: while a turn owns the session the Send
+    // control stays visible but inert, and Stop is a separate action.
+    final sendEnabled =
+        !_transcriptLoadBlocksComposer &&
+        !_preparingSend &&
+        !_sending &&
+        !_compressionActive &&
+        !_pendingReattachResync &&
+        !_voiceComposer.listening &&
+        !_streaming;
     const minimumControlsHeight = 56.0;
     final composerMaxHeight = availableHeight <= minimumControlsHeight
         ? availableHeight
@@ -5990,13 +6056,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // Leave some transcript visible when space permits. At very small
       // heights, the fixed controls take priority and extras scroll away.
       constraints: BoxConstraints(maxHeight: composerMaxHeight),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        boxShadow: [
-          BoxShadow(blurRadius: 4, color: Colors.black.withValues(alpha: 0.1)),
-        ],
+      padding: EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: keyboardOpen ? 0 : 2,
       ),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -6177,8 +6241,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            Row(
-              children: [
+            Container(
+              key: const Key('chat-composer-pill'),
+              // The fixed 56 px control budget must hold with the IME open:
+              // drop the outer insets then and keep only the pill's own.
+              margin: keyboardOpen
+                  ? const EdgeInsets.fromLTRB(4, 0, 4, 0)
+                  : const EdgeInsets.fromLTRB(4, 0, 4, 4),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: HermesTokens.of(context).border),
+                boxShadow: [
+                  BoxShadow(
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.shadow.withValues(alpha: 0.45),
+                  ),
+                ],
+              ),
+              child: Row(
+                // Keep the controls on the editor's line while the draft-only
+                // format row sits above it; centring would float the icons
+                // against the whole pill and read as misaligned.
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
                 Semantics(
                   label: context.l10n.add_attachment,
                   button: true,
@@ -6208,41 +6298,66 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   child: Semantics(
                     label: context.l10n.message,
                     textField: true,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: (availableHeight * 0.30).clamp(48.0, 160.0),
-                      ),
-                      child: TextField(
-                        key: const Key('chat-message-composer'),
-                        controller: _textController,
-                        decoration: InputDecoration(
-                          hintText: context.l10n.message_hermes,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Formatting is a writing aid, not chrome: keep it
+                        // out of the composer until there is a draft.
+                        if (!keyboardOpen)
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _textController,
+                            builder: (context, value, _) =>
+                                value.text.trim().isEmpty
+                                ? const SizedBox.shrink()
+                                : _composerFormatRow(context),
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                        if (!keyboardOpen) const SizedBox(height: 4),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: (availableHeight * 0.30).clamp(
+                              48.0,
+                              160.0,
+                            ),
                           ),
-                          isDense: true,
+                          child: TextField(
+                            key: const Key('chat-message-composer'),
+                            controller: _textController,
+                            decoration: InputDecoration(
+                              hintText: context.l10n.message_hermes,
+                              // CJK and German hints are longer than the
+                              // English one; keep them on the single-line
+                              // budget instead of growing the pill.
+                              hintMaxLines: 1,
+                              // The pill provides the surface and border; the
+                              // editor itself stays borderless and transparent.
+                              filled: true,
+                              fillColor: Colors.transparent,
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              isDense: true,
+                            ),
+                            minLines: 1,
+                            maxLines: 5,
+                            textCapitalization: TextCapitalization.sentences,
+                            keyboardType: TextInputType.multiline,
+                            textInputAction: TextInputAction.send,
+                            enabled:
+                                !_transcriptLoadBlocksComposer &&
+                                !_streaming &&
+                                !_pendingReattachResync &&
+                                !_preparingSend,
+                            onSubmitted: (_) => _sendMessage(),
+                          ),
                         ),
-                        minLines: 1,
-                        maxLines: 5,
-                        textCapitalization: TextCapitalization.sentences,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.send,
-                        enabled:
-                            !_transcriptLoadBlocksComposer &&
-                            !_streaming &&
-                            !_pendingReattachResync &&
-                            !_preparingSend,
-                        onSubmitted: (_) => _sendMessage(),
-                      ),
+                      ],
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (!_voiceComposer.listening)
+                if (!_voiceComposer.listening && !_streaming)
                   VoiceComposerStartButton(
                     enabled:
                         !_transcriptLoadBlocksComposer &&
@@ -6279,60 +6394,169 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Semantics(
-                  label: _streaming
-                      ? context.l10n.stop_response
-                      : context.l10n.send_message,
-                  button: true,
-                  enabled:
-                      _streaming ||
-                      (!_transcriptLoadBlocksComposer &&
-                          !_sending &&
-                          !_compressionActive &&
-                          !_pendingReattachResync &&
-                          !_voiceComposer.listening),
-                  excludeSemantics: true,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: _streaming
-                          ? IconButton(
-                              icon: const Icon(Icons.stop_rounded, size: 20),
-                              onPressed: _stopResponse,
-                              tooltip: context.l10n.stop_response,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 48,
-                                height: 48,
-                              ),
-                            )
-                          : IconButton(
-                              icon: const Icon(Icons.send, size: 20),
-                              onPressed:
-                                  _transcriptLoadBlocksComposer ||
-                                      _sending ||
-                                      _compressionActive ||
-                                      _pendingReattachResync ||
-                                      _preparingSend ||
-                                      _voiceComposer.listening
-                                  ? null
-                                  : _sendMessage,
-                              tooltip: context.l10n.send,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 48,
-                                height: 48,
-                              ),
-                            ),
-                    ),
+                if (_streaming) ...[
+                  _buildComposerAction(
+                    key: const Key('chat-stop-response'),
+                    label: context.l10n.stop_response,
+                    tooltip: context.l10n.stop_response,
+                    icon: Icons.stop_rounded,
+                    onPressed: _stopResponseInFlight ? null : _stopResponse,
                   ),
+                  const SizedBox(width: 4),
+                ],
+                _buildSendFab(
+                  sendEnabled: sendEnabled,
+                  sendTooltip: context.l10n.send,
                 ),
               ],
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildComposerAction({
+    required Key key,
+    required String label,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    final tokens = HermesTokens.of(context);
+    return Semantics(
+      label: label,
+      button: true,
+      enabled: onPressed != null,
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: 48,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.accentContainer,
+            shape: BoxShape.circle,
+          ),
+          child: IconButton(
+            key: key,
+            icon: Icon(icon, size: 20),
+            style: IconButton.styleFrom(
+              foregroundColor: tokens.onAccentContainer,
+            ),
+            onPressed: onPressed,
+            tooltip: tooltip,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// M3 Expressive send control: a filled accent FAB that morphs from a circle
+  /// to a squircle while a turn runs. The icon and key stay stable; only shape
+  /// and color move. Fork turns are not steerable, so Send is inert mid-turn.
+  Widget _buildSendFab({
+    required bool sendEnabled,
+    required String sendTooltip,
+  }) {
+    final tokens = HermesTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: sendTooltip == context.l10n.send
+          ? context.l10n.send_message
+          : sendTooltip,
+      button: true,
+      enabled: sendEnabled,
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: 48,
+        child: AnimatedContainer(
+          duration: Duration.zero,
+          curve: Curves.easeOutBack,
+          decoration: BoxDecoration(
+            color: sendEnabled ? tokens.accent : tokens.raised,
+            borderRadius: BorderRadius.circular(_streaming ? 14 : 24),
+            boxShadow: [
+              BoxShadow(
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+                color: scheme.shadow.withValues(alpha: 0.3),
+              ),
+            ],
+          ),
+          child: IconButton(
+            key: const Key('chat-send-message'),
+            icon: const Icon(Icons.send, size: 20),
+            style: IconButton.styleFrom(
+              foregroundColor: sendEnabled ? tokens.onAccent : tokens.muted,
+            ),
+            onPressed: sendEnabled ? _sendMessage : null,
+            tooltip: sendTooltip,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _composerFormatRow(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _composerFormatButton(
+            tooltip: context.l10n.code_format,
+            icon: Icons.code,
+            onPressed: () => _insertFormatting('```\n', '\n```'),
+          ),
+          _composerFormatButton(
+            tooltip: context.l10n.bold_format,
+            icon: Icons.format_bold,
+            onPressed: () => _insertFormatting('**', '**'),
+          ),
+          _composerFormatButton(
+            tooltip: context.l10n.italic_format,
+            icon: Icons.format_italic,
+            onPressed: () => _insertFormatting('*', '*'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _composerFormatButton({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onPressed,
+  }) {
+    return Semantics(
+      label: tooltip,
+      button: true,
+      child: IconButton(
+        icon: Icon(icon, size: 18),
+        onPressed: onPressed,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      ),
+    );
+  }
+
+  void _insertFormatting(String before, String after) {
+    final controller = _textController;
+    final text = controller.text;
+    final selection = controller.selection;
+    // A controller assigned in code has no valid selection; treat that as a
+    // caret at the end instead of indexing with -1.
+    final start = selection.isValid ? selection.start : text.length;
+    final end = selection.isValid ? selection.end : text.length;
+    final newText = text.replaceRange(
+      start,
+      end,
+      '$before${text.substring(start, end)}$after',
+    );
+    controller.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(
+        offset: end + before.length + after.length,
       ),
     );
   }
@@ -6343,8 +6567,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     if (_error != null) {
+      // A foldable's cover display with the IME open leaves ~150 dp for this
+      // state, less than the icon + copy + retry. Scroll rather than overflow.
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -6383,6 +6609,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       ..._slashNotices,
     ];
+    final lastMessageIndex = lastChatMessageIndex(displayMessages);
 
     return Listener(
       onPointerDown: (_) => _transcriptPointerDown = true,
@@ -6443,6 +6670,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   (msg['_display_attachments'] as List<dynamic>? ?? const [])
                       .whereType<MessageAttachmentRef>()
                       .toList(growable: false);
+              final retryPrompt = msg['_retry_prompt']?.toString() ?? '';
 
               return MessageBubble(
                 content: content,
@@ -6461,14 +6689,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       widget.connection,
                       sessionId: _storedSessionKey,
                     ),
+                showQuickActions:
+                    !isUser &&
+                    index == lastMessageIndex &&
+                    msg['_gateway_pending_response'] != true &&
+                    !_streaming &&
+                    !_sending &&
+                    !_compressionActive &&
+                    !_pendingReattachResync,
                 onReadAloud: isUser
                     ? null
                     : () => _readAssistantText(content, announce: true),
                 onEdit: isUser ? () => _editAndResend(content) : null,
-                onRetry: isUser
+                onRetry: isUser || retryPrompt.trim().isEmpty
                     ? null
-                    : () =>
-                          _retryPrompt(msg['_retry_prompt']?.toString() ?? ''),
+                    : () => _retryPrompt(retryPrompt),
               );
             },
           ),
@@ -6508,6 +6743,9 @@ class MessageBubble extends StatelessWidget {
   final VoidCallback? onEdit;
   final Future<void> Function()? onRetry;
   final bool mediaReferencesFinal;
+
+  /// Always-visible quick actions under the newest completed assistant reply.
+  final bool showQuickActions;
   final DateTime? timestamp;
   final List<MessageAttachmentRef> attachments;
 
@@ -6529,6 +6767,7 @@ class MessageBubble extends StatelessWidget {
     this.onRetry,
     this.mediaFilesClient,
     this.mediaReferencesFinal = true,
+    this.showQuickActions = false,
     this.timestamp,
     this.attachments = const [],
   });
@@ -6837,6 +7076,87 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  /// Always-visible affordances for the most recent completed assistant
+  /// reply. The long-press sheet stays the full action set; this row surfaces
+  /// the actions users reach for most (copy, select, read aloud, regenerate).
+  Widget _quickActionBar(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _quickAction(
+            context,
+            key: const Key('message-action-copy'),
+            icon: Icons.copy_outlined,
+            label: context.l10n.copy_message,
+            onTap: () => unawaited(_copyMessage(context)),
+          ),
+          _quickAction(
+            context,
+            key: const Key('message-action-select'),
+            icon: Icons.select_all,
+            label: context.l10n.select_text,
+            onTap: () => unawaited(_showSelectTextDialog(context)),
+          ),
+          if (onReadAloud != null)
+            _quickAction(
+              context,
+              key: const Key('message-action-read'),
+              icon: Icons.volume_up_outlined,
+              label: context.l10n.read_aloud,
+              onTap: () => unawaited(onReadAloud!()),
+            ),
+          if (onRetry != null)
+            _quickAction(
+              context,
+              key: const Key('message-action-retry'),
+              icon: Icons.refresh,
+              label: context.l10n.regenerate_response,
+              onTap: () => unawaited(onRetry!()),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickAction(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    final tokens = HermesTokens.of(context);
+    return Semantics(
+      label: label,
+      button: true,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          // A long press anywhere on the reply still opens the full action
+          // sheet, including on these buttons: on short replies the row
+          // covers the bubble's centre, which used to swallow the gesture.
+          onLongPress: () => unawaited(_showActions(context)),
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 18, color: tokens.muted),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _actionTile(
     BuildContext context, {
     required String label,
@@ -6993,6 +7313,7 @@ class MessageBubble extends StatelessWidget {
                 ),
               ),
             ],
+            if (showQuickActions) _quickActionBar(context),
             SizedBox(height: density.bodyBottomGap),
           ],
         ),

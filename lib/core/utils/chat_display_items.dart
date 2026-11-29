@@ -132,6 +132,14 @@ List<dynamic> buildChatDisplayItems({
   return displayItems;
 }
 
+/// Index of the newest chat message row in [items].
+///
+/// Presentation cards (tool groups, reasoning, notices, slash-command
+/// feedback) can trail the transcript; "newest reply" affordances must anchor
+/// to the last message, not to the last list entry.
+int lastChatMessageIndex(List<dynamic> items) =>
+    items.lastIndexWhere((item) => item is Map<String, dynamic>);
+
 List<MessageAttachmentRef> _metadataAttachments(Map<String, dynamic> msg) {
   final raw = msg['_display_attachments'];
   if (raw is! List) return const [];

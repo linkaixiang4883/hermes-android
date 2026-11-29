@@ -18,6 +18,31 @@ class DashboardStorageUnavailable implements Exception {
   String toString() => 'Dashboard storage unavailable for profile $profile';
 }
 
+class _MutationSnapshot {
+  const _MutationSnapshot({
+    required this.exists,
+    required this.revision,
+    required this.generation,
+  });
+
+  final bool exists;
+  final int revision;
+  final int generation;
+}
+
+/// A mutation refusal that is not the legacy 404/400 fallback. Keeping the
+/// server detail lets callers distinguish busy/conflict/outdated without
+/// scraping exception strings.
+class SessionMutationException implements Exception {
+  const SessionMutationException(this.code, this.statusCode);
+
+  final String code;
+  final int statusCode;
+
+  @override
+  String toString() => 'Session mutation rejected: $code (HTTP $statusCode)';
+}
+
 /// REST adapter for the Hermes dashboard (port 9119).
 ///
 /// The dashboard serves the same data as the legacy API server but with its own
@@ -38,6 +63,7 @@ class DashboardRestClient implements HermesRestClient {
   final DashboardClient _dashboard;
   final String? gatewayProfile;
   final bool ownsDashboard;
+  final math.Random _random = math.Random.secure();
 
   String? _profile(String? explicit) {
     final value = (explicit ?? gatewayProfile)?.trim() ?? '';
@@ -142,6 +168,13 @@ class DashboardRestClient implements HermesRestClient {
       final row = session is Map
           ? Map<String, dynamic>.from(session)
           : Map<String, dynamic>.from(data);
+      // The dashboard detail returns the raw SQLite row: pinned/archived are
+      // ints (0/1) there, while the list route converts them to JSON booleans.
+      // Normalize once so every read-back and local-pin migration compares
+      // real bools, not 1 vs true.
+      for (final key in const ['pinned', 'archived', 'hidden']) {
+        if (row.containsKey(key)) row[key] = _flag(row[key]);
+      }
       // The dashboard detail is a raw row: it carries model_config (where the
       // delegate marker lives) but not the API server's derived
       // is_internal_child. The pin resolver filters delegate children, so
@@ -249,23 +282,82 @@ class DashboardRestClient implements HermesRestClient {
 
   @override
   Future<void> deleteSession(String sessionId, {String? profile}) async {
-    try {
-      await _dashboard.apiDelete(
-        'sessions/${Uri.encodeComponent(sessionId)}',
-        queryParameters: _scope(_profile(profile)),
-      );
-    } on DashboardHttpException catch (error) {
-      if (error.statusCode == 404) return;
-      rethrow;
+    final scopedProfile = _profile(profile);
+    final snapshot = await _mutationSnapshot(sessionId, scopedProfile);
+    if (snapshot == null) {
+      // Legacy dashboard: the pre-fence DELETE contract.
+      try {
+        await _dashboard.apiDelete(
+          'sessions/${Uri.encodeComponent(sessionId)}',
+          queryParameters: _scope(scopedProfile),
+        );
+      } on DashboardHttpException catch (error) {
+        if (error.statusCode == 404) return;
+        rethrow;
+      }
+      return;
+    }
+    var current = snapshot;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final requestId = _newRequestId();
+      try {
+        await _dashboard.apiDelete(
+          'sessions/${Uri.encodeComponent(sessionId)}',
+          queryParameters: {
+            ..._scope(scopedProfile),
+            'request_id': requestId,
+            'expected_revision': '${current.revision}',
+            // A delete fence is mandatory on 0.23.x even for an absent row;
+            // 0 is the client convention, not a server-side comparison.
+            'expected_generation': '${current.generation}',
+          },
+        );
+        return;
+      } on DashboardHttpException catch (error) {
+        final detail = _errorDetail(error.body);
+        if (attempt == 0 && _shouldRefreshFence(error, detail)) {
+          current = await _mutationSnapshot(sessionId, scopedProfile) ??
+              current;
+          continue;
+        }
+        if (attempt == 0 && _shouldRetryOwner(error, detail)) {
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+          continue;
+        }
+        if (error.statusCode == 404 &&
+            !current.exists &&
+            _isNotFoundDetail(detail)) {
+          return;
+        }
+        _throwMappedDashboardError(error, sessionId);
+      }
     }
   }
 
-  String _errorCode(String? body) {
+  String _newRequestId() =>
+      'm${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(0x7fffffff)}';
+
+  String _errorDetail(String? body) {
     if (body == null || body.trim().isEmpty) return '';
     try {
       final decoded = jsonDecode(body);
-      if (decoded is Map && decoded['code'] is String) {
-        return decoded['code'] as String;
+      if (decoded is Map) {
+        final detail = decoded['detail'];
+        if (detail is String && detail.trim().isNotEmpty) {
+          return detail.trim();
+        }
+        if (detail is Map) {
+          final detailCode = detail['code'];
+          if (detailCode is String) return detailCode;
+          final detailMessage = detail['message'];
+          if (detailMessage is String) return detailMessage;
+        }
+        final code = decoded['code'];
+        if (code is String) return code;
+        final error = decoded['error'];
+        if (error is Map && error['code'] is String) {
+          return error['code'] as String;
+        }
       }
     } catch (_) {
       // A non-JSON error body still carries the HTTP status; callers use that.
@@ -273,16 +365,96 @@ class DashboardRestClient implements HermesRestClient {
     return '';
   }
 
-  Map<String, dynamic> _patchedSession(
+  bool _isNotFoundDetail(String detail) {
+    final normalized = detail.trim().toLowerCase();
+    return normalized == 'session not found' ||
+        normalized == 'session_not_found' ||
+        normalized == 'not_found';
+  }
+
+  bool _shouldRefreshFence(DashboardHttpException error, String detail) {
+    if (error.statusCode != 409) return false;
+    return detail == 'revision_conflict' ||
+        detail == 'stale_generation' ||
+        detail == 'admission_conflict';
+  }
+
+  bool _shouldRetryOwner(DashboardHttpException error, String detail) {
+    if (error.statusCode != 503) return false;
+    return detail.startsWith('owner_unavailable') ||
+        detail == 'owner_unreachable' ||
+        detail == 'session_authority_unavailable';
+  }
+
+  Never _throwMappedDashboardError(
+    DashboardHttpException error,
+    String sessionId,
+  ) {
+    final detail = _errorDetail(error.body);
+    if (error.statusCode == 404 && _isNotFoundDetail(detail)) {
+      throw SessionNotFoundException(sessionId);
+    }
+    if (error.statusCode == 400 && detail == 'unsupported_session_field') {
+      throw const SyncedPinsUnsupportedException();
+    }
+    if (detail.isNotEmpty) {
+      throw SessionMutationException(detail, error.statusCode);
+    }
+    throw error;
+  }
+
+  bool _flag(dynamic value) => value == true || value == 1;
+
+  Future<_MutationSnapshot?> _mutationSnapshot(
+    String sessionId,
+    String? profile,
+  ) async {
+    try {
+      final data = await _dashboard.apiGet(
+        'sessions/${Uri.encodeComponent(sessionId)}/mutation-snapshot',
+        queryParameters: _scope(profile),
+      );
+      final exists = data['exists'] == true;
+      final revision = data['runtime_revision'];
+      final generation = data['runtime_generation'];
+      if (exists && (revision is! int || generation is! int)) {
+        throw const FormatException(
+          'Gateway returned an incomplete mutation snapshot',
+        );
+      }
+      return _MutationSnapshot(
+        exists: exists,
+        revision: revision is int ? revision : 0,
+        generation: generation is int ? generation : 0,
+      );
+    } on DashboardHttpException catch (error) {
+      // 404: the whole route is absent on a pre-fence dashboard. 405 is only
+      // defensive; an absent GET is a 404 in FastAPI.
+      if (error.statusCode == 404 || error.statusCode == 405) return null;
+      rethrow;
+    }
+  }
+
+  Map<String, dynamic> _mutationResult(
     Map<String, dynamic> data, {
     required String sessionId,
+    required Map<String, bool> expected,
   }) {
     final session = data['session'];
     final row = session is Map
         ? Map<String, dynamic>.from(session)
         : Map<String, dynamic>.from(data);
-    if (row['id'] != sessionId) {
+    final returnedId = row['session_id'] ?? row['id'];
+    if (returnedId != null && returnedId.toString() != sessionId) {
       throw const FormatException('Gateway returned a different session id');
+    }
+    for (final entry in expected.entries) {
+      if (!row.containsKey(entry.key)) {
+        throw FormatException('Gateway returned no confirmed ${entry.key}');
+      }
+      if (_flag(row[entry.key]) != entry.value) {
+        throw FormatException('Gateway returned no confirmed ${entry.key} state');
+      }
     }
     return row;
   }
@@ -297,32 +469,49 @@ class DashboardRestClient implements HermesRestClient {
       throw ArgumentError.value(sessionId, 'sessionId', 'must not be blank');
     }
     final scopedProfile = _profile(profile);
-    try {
-      final data = await _dashboard.apiPatch(
-        'sessions/${Uri.encodeComponent(sessionId)}',
-        body: {'pinned': pinned},
-        queryParameters: _scope(scopedProfile),
-      );
-      final saved = _patchedSession(data, sessionId: sessionId);
-      if (saved['pinned'] != pinned) {
-        throw const FormatException('Gateway returned no confirmed pin state');
+    var snapshot = await _mutationSnapshot(sessionId, scopedProfile);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final body = <String, dynamic>{'pinned': pinned};
+      if (snapshot != null) {
+        body.addAll({
+          'request_id': _newRequestId(),
+          'expected_revision': snapshot.revision,
+          'profile': ?scopedProfile,
+        });
       }
-      final confirmed = await getSession(sessionId, profile: scopedProfile);
-      if (confirmed['id'] != sessionId || confirmed['pinned'] != pinned) {
-        throw const FormatException('Gateway pin read-back did not match');
+      try {
+        final data = await _dashboard.apiPatch(
+          'sessions/${Uri.encodeComponent(sessionId)}',
+          body: body,
+          queryParameters: snapshot == null ? _scope(scopedProfile) : null,
+        );
+        _mutationResult(
+          data,
+          sessionId: sessionId,
+          expected: {'pinned': pinned},
+        );
+        final confirmed = await getSession(sessionId, profile: scopedProfile);
+        if (confirmed['id'] != sessionId || confirmed['pinned'] != pinned) {
+          throw const FormatException('Gateway pin read-back did not match');
+        }
+        return pinned;
+      } on DashboardHttpException catch (error) {
+        final detail = _errorDetail(error.body);
+        if (attempt == 0 &&
+            snapshot != null &&
+            (_shouldRefreshFence(error, detail) ||
+                _shouldRetryOwner(error, detail))) {
+          if (_shouldRetryOwner(error, detail)) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          snapshot = await _mutationSnapshot(sessionId, scopedProfile) ??
+              snapshot;
+          continue;
+        }
+        _throwMappedDashboardError(error, sessionId);
       }
-      return pinned;
-    } on DashboardHttpException catch (error) {
-      if (error.statusCode == 404 &&
-          _errorCode(error.body) == 'session_not_found') {
-        throw SessionNotFoundException(sessionId);
-      }
-      if (error.statusCode == 400 &&
-          _errorCode(error.body) == 'unsupported_session_field') {
-        throw const SyncedPinsUnsupportedException();
-      }
-      rethrow;
     }
+    throw const SessionMutationException('mutation_retry_exhausted', 409);
   }
 
   @override
@@ -336,48 +525,72 @@ class DashboardRestClient implements HermesRestClient {
       throw ArgumentError.value(sessionId, 'sessionId', 'must not be blank');
     }
     final scopedProfile = _profile(profile);
-    var unpin = archived && clearPin;
-    try {
-      final data = await _dashboard.apiPatch(
-        'sessions/${Uri.encodeComponent(sessionId)}',
-        body: {
-          'archived': archived,
-          if (unpin) 'pinned': false,
-        },
-        queryParameters: _scope(scopedProfile),
-      );
-      final saved = _patchedSession(data, sessionId: sessionId);
-      if (saved['archived'] != archived ||
-          (unpin && saved['pinned'] != false)) {
-        throw const FormatException(
-          'Gateway returned no confirmed archive state',
-        );
+    var snapshot = await _mutationSnapshot(sessionId, scopedProfile);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var unpin = archived && clearPin;
+      final body = <String, dynamic>{
+        'archived': archived,
+        if (unpin) 'pinned': false,
+      };
+      if (snapshot != null) {
+        body.addAll({
+          'request_id': _newRequestId(),
+          'expected_revision': snapshot.revision,
+          'profile': ?scopedProfile,
+        });
       }
-      if (archived && !unpin && saved['pinned'] == true) {
-        // A stale row may have been pinned on Desktop since it was read. Only
-        // a gateway that reports `pinned` accepts the follow-up; a failure
-        // propagates so the caller can retry the idempotent archive.
-        await setSessionPinned(
+      try {
+        final data = await _dashboard.apiPatch(
+          'sessions/${Uri.encodeComponent(sessionId)}',
+          body: body,
+          queryParameters: snapshot == null ? _scope(scopedProfile) : null,
+        );
+        _mutationResult(
+          data,
           sessionId: sessionId,
-          pinned: false,
-          profile: scopedProfile,
+          expected: {
+            'archived': archived,
+            if (unpin) 'pinned': false,
+          },
         );
-        unpin = true;
+        var confirmed = await getSession(sessionId, profile: scopedProfile);
+        if (archived && !unpin && confirmed['pinned'] == true) {
+          // A stale row may have been pinned on Desktop since it was read.
+          // The PATCH 200 only echoes fields present in the payload, so this
+          // decision must use the detail read, not `saved['pinned']`.
+          await setSessionPinned(
+            sessionId: sessionId,
+            pinned: false,
+            profile: scopedProfile,
+          );
+          unpin = true;
+          confirmed = await getSession(sessionId, profile: scopedProfile);
+        }
+        if (confirmed['id'] != sessionId ||
+            confirmed['archived'] != archived ||
+            (unpin && confirmed['pinned'] != false)) {
+          throw const FormatException(
+            'Gateway archive read-back did not match',
+          );
+        }
+        return archived;
+      } on DashboardHttpException catch (error) {
+        final detail = _errorDetail(error.body);
+        if (attempt == 0 &&
+            snapshot != null &&
+            (_shouldRefreshFence(error, detail) ||
+                _shouldRetryOwner(error, detail))) {
+          if (_shouldRetryOwner(error, detail)) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          snapshot = await _mutationSnapshot(sessionId, scopedProfile) ??
+              snapshot;
+          continue;
+        }
+        _throwMappedDashboardError(error, sessionId);
       }
-      final confirmed = await getSession(sessionId, profile: scopedProfile);
-      if (confirmed['id'] != sessionId ||
-          confirmed['archived'] != archived ||
-          (unpin && confirmed['pinned'] != false)) {
-        throw const FormatException('Gateway archive read-back did not match');
-      }
-      return archived;
-    } on DashboardHttpException catch (error) {
-      if (error.statusCode == 404 &&
-          _errorCode(error.body) == 'session_not_found') {
-        throw SessionNotFoundException(sessionId);
-      }
-      rethrow;
     }
+    throw const SessionMutationException('mutation_retry_exhausted', 409);
   }
 
   @override

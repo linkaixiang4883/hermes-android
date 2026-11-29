@@ -196,6 +196,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'La vista previa binaria no está disponible. Descarga el archivo para abrirlo.';
 
   @override
+  String get bold_format => 'Bold';
+
+  @override
   String get branch => 'Rama';
 
   @override
@@ -309,6 +312,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get code_copied => 'Código copiado';
+
+  @override
+  String get code_format => 'Code';
 
   @override
   String get coming_next => 'Próximamente';
@@ -886,6 +892,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get invalid_port_number => 'Número de puerto no válido.';
+
+  @override
+  String get italic_format => 'Italic';
 
   @override
   String get job_paused => 'Tarea en pausa';
@@ -3016,4 +3025,8 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get slash_command_failed => 'The command could not be run.';
+
+  @override
+  String get session_reclaimed_notice =>
+      'This session was reclaimed by the server. Reconnecting…';
 }
