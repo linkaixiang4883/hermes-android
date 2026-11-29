@@ -1,13 +1,13 @@
 # hermes-android 维护手册（AGENTS.md）
 
-本仓库是 Hermes Android 客户端的 fork，维护中文体验增强与上游未覆盖的修复。当前发布线 **V3**（`3.2.8+3007`），开发分支 **V3-dev**；协议基线 **Hermes 0.23.2 legacy dashboard**。本文件只记录当前可执行的规则、命令、不变量和坑；发布历史见 `CHANGELOG.md`，机制细节见项目技能。
+本仓库是 Hermes Android 客户端的 fork，维护中文体验增强与上游未覆盖的修复。当前发布线 **V3**（`3.2.8+3008`），开发分支 **V3-dev**；协议基线 **Hermes 0.23.2 legacy dashboard**。本文件只记录当前可执行的规则、命令、不变量和坑；发布历史见 `CHANGELOG.md`，机制细节见项目技能。
 
 ## 1. 项目概览
 
 - Flutter Android 客户端：通过一个 Desktop Gateway JSON-RPC 连接完成文本、图片、文件、审批、clarify、通知与会话恢复。
 - 技术栈：Flutter 3.44 / Dart `^3.12`、Riverpod、go_router、`web_socket_channel`、`flutter_localizations`。
 - 传输：**desktop 连接只走 9119 `hermes dashboard`**（legacy `/api/ws` + 同源 REST）；8642 `api_server` 只保留给 legacy API-key 连接。
-- 当前版本：`3.2.8+3007`；arm64 有效 versionCode `30072`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
+- 当前版本：`3.2.8+3008`；arm64 有效 versionCode `30082`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
 - 0.23.2 兼容批次已落地：REST mutation fence、生命周期事件、Projects 缓存与列表刷新修复；当前门禁见 §9。
 - 当前批次：0.23.2 兼容（REST mutation fence、生命周期事件、Projects 刷新）+ 3.2.8 移植（#271 胶囊/快捷条/折叠屏、聊天历史 200 行 + offset 回填）；提交与发布记录见 `CHANGELOG.md`。
 
@@ -79,9 +79,9 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 
 版本规则：
 
-- `versionName` 对齐上游 `3.2.8`；每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3007`；arm64 = base×10+2 = `30072`）。
+- `versionName` 对齐上游 `3.2.8`；每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3008`；arm64 = base×10+2 = `30082`）。
 - 改 versionCode 必须同步 `pubspec.yaml`、`.github/workflows/release.yml`、`.github/workflows/pr-quality.yml`、`test/release_identity_test.dart`、README/CHANGELOG；不要只改一处。
-- 版本 tag 只在合入 V3 后打（当前 `v3.2.8`，发布提交上创建）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
+- 版本 tag 只在合入 V3 后打（当前 `v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
 - CI：`.github/workflows/pr-quality.yml` 跑 analyze/test + versionCode 门禁；`release.yml` 仅 `workflow_dispatch`，无 signing block 直接失败。PR 只对 `main`，`V3-dev` 不推远端。
 - 上游策略：**v2.1.20+ 不整条 merge 上游**；`main` 只做对照镜像，按特性移植。发布历史写入 `CHANGELOG.md`。
 - 根 `.gitattributes` 统一 LF（`* text=auto eol=lf`；二进制单独 `binary`；`*.bat/*.cmd/*.ps1` 强制 CRLF）。改换行策略前先看 `git ls-files --eol`。
@@ -102,6 +102,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 - 详情是裸对象；`pinned`/`archived` 是 SQLite int `0/1`，`DashboardRestClient.getSession`/`Session.fromJson` 已归一 bool；读回和本地 pin 迁移不要直接拿原始 JSON 与 Dart bool 比较。
 - messages 是 `{messages,pagination}`；过滤 `display_kind=hidden`，用 `display_content` 作显示正文。
 - Chat 首绘只取最新 **200** 行（`chatHistoryPageSize`）；若该页没有 user 或 prose 不足 8 条，按 `offset=已取行数` 回填更老页（最多 4 页 / 800 行）；按 message id 去重升序合并，回填页只前置，不插入 live 尾部。
+- 用户消息的 `/skill` 或 skill-bundle scaffold 在 `chat_display_items` 里投影为 `/<label> <instruction>`（`lib/core/utils/skill_scaffold.dart`），气泡渲染闪电 chip + 指令；不要显示技能正文（desktop 同款 `skillInvocationText`）。
 - PATCH body 带 `request_id` + `expected_revision` + `profile`；DELETE query 带三者 + `expected_generation`。旧网关没有 `mutation-snapshot` 时走无 fence 兼容。
 - PATCH 200 是 `{ok,session_id,revision,execution_generation,operation,pinned|archived}`，没有 `session`/`id` 包装。
 - `revision_conflict`/`stale_generation` 要重读 snapshot 后重试；owner 503 与 `session_busy` 要保留服务端原文。archive 时 `clearPin`；本地 pin 迁移成功后才删除旧记录。
@@ -173,7 +174,7 @@ V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）�
 
 ## 9. 测试与 QA
 
-- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1897**。
+- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1905**。
 - `test_driver` QA：必须 `--target=test_driver/app.dart`；先 `mcp__dart__dtd` 连接，再 `flutter_driver_command get_health` 确认 `{status:ok}`。
 - 选择器先 `widget_inspector get_widget_tree summaryOnly:true`，用真实 key/语义；`set_semantics true`，必要时 `set_frame_sync false`。
 - 本 App 有常驻 timer/流式帧，driver `tap` 常 10s 超时；fallback `adb shell input tap`。driver 继续用于 tree/health/hot reload/runtime errors。

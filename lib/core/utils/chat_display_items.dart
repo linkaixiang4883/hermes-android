@@ -2,6 +2,7 @@ import '../models/gateway_activity.dart';
 import '../models/gateway_insight.dart';
 import '../models/message_attachment.dart';
 import 'message_content.dart';
+import 'skill_scaffold.dart';
 
 /// Assistant reasoning rendered as its own collapsible item in the chat list.
 class ChatReasoningItem {
@@ -76,10 +77,13 @@ List<dynamic> buildChatDisplayItems({
     if (role != 'user' && role != 'assistant') continue;
 
     final content = stripToolResultText(messageContentToText(msg['content']));
-    final extracted = role == 'user'
+    // A stored `/skill` or bundle turn carries the whole skill body. Project
+    // it to the invocation the user typed before it reaches a bubble.
+    final invocation = role == 'user' ? skillInvocationText(content) : null;
+    final extracted = role == 'user' && invocation == null
         ? extractAttachmentContent(msg['content'])
         : null;
-    final displayContent = extracted?.text ?? content;
+    final displayContent = invocation ?? extracted?.text ?? content;
     final attachments = <MessageAttachmentRef>[
       ..._metadataAttachments(msg),
       ...?extracted?.attachments,
@@ -112,6 +116,7 @@ List<dynamic> buildChatDisplayItems({
         ...msg,
         'role': role,
         '_display_content': displayContent,
+        if (invocation != null) '_skill_invocation': true,
         if (role == 'user' && uniqueAttachments.isNotEmpty)
           '_display_attachments': uniqueAttachments,
         if (role == 'assistant' && lastUserPrompt != null)

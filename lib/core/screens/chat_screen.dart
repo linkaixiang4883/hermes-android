@@ -6889,6 +6889,57 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  Widget _buildSkillInvocation(
+    BuildContext context,
+    ThemeData theme,
+    bool isUser,
+  ) {
+    final tokens = HermesTokens.of(context);
+    final foreground = isUser
+        ? hermesUserMessageForeground
+        : theme.colorScheme.onSurface;
+    final accent = isUser ? hermesUserMessageForeground : tokens.accent;
+    final rawLabel = content.split(RegExp(r'\s+')).first;
+    final label = rawLabel.startsWith('/')
+        ? rawLabel.substring(1)
+        : rawLabel;
+    final instruction = content.substring(rawLabel.length).trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: foreground.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bolt_rounded, size: 14, color: accent),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (instruction.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            instruction,
+            style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+          ),
+        ],
+      ],
+    );
+  }
+
   /// Splits assistant text on `MEDIA:` refs (when a files client is
   /// available) and renders each piece: prose through the markdown/code-block
   /// pipeline, standalone-line refs as download cards. Code fences are split
@@ -6902,6 +6953,9 @@ class MessageBubble extends StatelessWidget {
     Color assistantTextColor,
   ) {
     if (content.trim().isEmpty) return const [];
+    if (metadata['_skill_invocation'] == true) {
+      return [_buildSkillInvocation(context, theme, isUser)];
+    }
     final styleSheet = _messageStyleSheet(
       theme,
       isUser: isUser,

@@ -6,6 +6,15 @@ versions prior to 1.0.7 are in the **What's new** sections of the [README](READM
 
 ## [3.2.8] - 2026-11-30
 
+### Build 3008
+
+- Android versionCode base is `3008` (arm64 effective `30082`).
+- Chat: stored `/skill` and skill-bundle turns now render as the typed
+  invocation — the bundle label plus the user's instruction, with a compact
+  bolt chip — instead of the full skill body. This mirrors the desktop
+  client's `skillInvocationText` projection.
+- Tests: 1905 passing; analyze clean.
+
 ### Build 3007
 
 - Android versionCode base is `3007` (arm64 effective `30072`).

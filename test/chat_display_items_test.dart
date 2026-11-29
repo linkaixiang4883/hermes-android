@@ -436,4 +436,35 @@ void main() {
     expect(lastChatMessageIndex(items), 1);
     expect(lastChatMessageIndex(const ['only-card']), -1);
   });
+
+  test('projects a skill bundle turn to the typed invocation', () {
+    final scaffold = [
+      '[IMPORTANT: The user has invoked the "docs-workflow" skill bundle, loading 2 skills together.]',
+      '',
+      'Bundle: docs-workflow',
+      'Skills loaded: create-agentsmd, create-readme',
+      '',
+      'User instruction: 更新智能体文档和技能，然后走 git 流程发版。',
+      '',
+      '[Loaded as part of the "docs-workflow" skill bundle.]',
+      '',
+      '# Create high-quality AGENTS.md',
+      'SECRET SKILL BODY',
+    ].join('\n');
+
+    final items = buildChatDisplayItems(
+      messages: [
+        {'role': 'user', 'content': scaffold},
+      ],
+      quiet: true,
+    );
+
+    final row = items.single as Map<String, dynamic>;
+    expect(
+      row['_display_content'],
+      '/docs-workflow 更新智能体文档和技能，然后走 git 流程发版。',
+    );
+    expect(row['_display_content'], isNot(contains('SECRET SKILL BODY')));
+    expect(row['_display_content'], isNot(contains('Skills loaded')));
+  });
 }
