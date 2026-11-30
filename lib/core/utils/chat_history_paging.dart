@@ -2,15 +2,15 @@ import 'message_content.dart';
 
 /// Newest-page size for the chat transcript.
 ///
-/// 200 raw rows fits the user-approved budget: enough prose for long,
-/// tool-heavy turns without shipping the 500-row server maximum.
-const int chatHistoryPageSize = 200;
+/// 100 raw rows keeps each REST response small on mobile while still giving
+/// the paging loop room to find prose; older pages are fetched on demand.
+const int chatHistoryPageSize = 100;
 
 /// How many displayable user/assistant rows make a window "contextual".
 const int chatHistoryMinProseRows = 8;
 
-/// Hard cap on pages fetched during one hydration (200 x 4 = 800 rows).
-const int chatHistoryMaxPages = 4;
+/// Hard cap on pages fetched during one hydration (100 x 8 = 800 rows).
+const int chatHistoryMaxPages = 8;
 
 typedef ChatHistoryPageLoader =
     Future<List<Map<String, dynamic>>> Function(int offset);

@@ -1,4 +1,4 @@
-# Hermes Android — v3.2.8 (community fork)
+# Hermes Android — v3.3.0 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
@@ -33,12 +33,12 @@ adds:
 - Compatibility with the Hermes **0.23.2 legacy dashboard**: Desktop Gateway
   JSON-RPC over `/api/ws` on port `9119`, same-origin REST, mutation fences,
   lifecycle events, and Projects cache/list refresh.
-- A **200-row** chat transcript window with offset backfill, and projection of
+- A **100-row** chat transcript window with offset backfill, and projection of
   stored `/skill` invocations to the typed command instead of the full skill
   body.
-- Independent Android `versionCode` releases while `versionName` stays aligned
-  with upstream `3.2.8`. Upstream is ported feature by feature; this fork does
-  not merge the upstream tree wholesale.
+- Independent Android `versionCode` releases with a fork-owned `versionName`
+  after the upstream-aligned `3.2.8`. Upstream is ported feature by feature;
+  this fork does not merge the upstream tree wholesale.
 
 Upstream snapshot: `v3.2.8` (`aec3041`). Fork releases and APKs are published
 from this repository's [Releases](https://github.com/linkaixiang4883/hermes-android/releases)
@@ -57,7 +57,8 @@ canonical project for new features.
 
 ## Current release
 
-- Version: **3.2.8** (build 3008), aligned with upstream `v3.2.8` (`aec3041`).
+- Version: **3.3.0** (build 3009), the first fork-owned version after the
+  upstream-aligned `3.2.8`; upstream snapshot remains `v3.2.8` (`aec3041`).
 - Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
 - Recommended APK for modern phones: ARM64 build from this fork's
   [Releases](https://github.com/linkaixiang4883/hermes-android/releases) page.
@@ -754,7 +755,7 @@ cp build/app/outputs/flutter-apk/app-*-release.apk release-apks/
 block in `android/app/build.gradle.kts` derives per-ABI codes as
 `base * 10 + ABI code` (armeabi-v7a = 1, arm64-v8a = 2, x86_64 = 3), so the
 codes stay ordered armeabi-v7a < arm64-v8a < x86_64 as fdroiddata requires.
-For v3.2.8, base `3008` therefore produces codes `30081`/`30082`/`30083`.
+For v3.3.0, base `3009` therefore produces codes `30091`/`30092`/`30093`.
 CI reads the completed arm64 APK with `aapt` and fails if that relationship
 drifts. Release-floor checks continue to apply to the base value and must not
 be weakened to rely on the ABI code.
@@ -779,7 +780,7 @@ Minimum release flow:
 1. Update `pubspec.yaml` version.
 2. Complete `CODE_QUALITY_CHECKLIST.md` and record any exceptions in the release PR.
 3. Build split release APKs.
-4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.2.8-3008`.
+4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.3.0-3009`.
 5. Create a GitHub Release with all APK assets.
 6. Confirm the repository visibility and release assets on GitHub.
 

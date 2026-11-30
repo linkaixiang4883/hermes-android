@@ -4,7 +4,15 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
-## [Unreleased]
+## [3.3.0] - 2026-12-01
+
+### Build 3009
+
+- Android versionCode base is `3009` (arm64 effective `30092`). `3.3.0` is
+  the first fork-owned version name after the upstream-aligned `3.2.8`.
+- Chat history now hydrates in 100-row pages, up to 8 pages / 800 rows, so each
+  REST response stays small on mobile while tool-heavy turns still page back to
+  the prompt.
 
 ### Plugins
 
@@ -61,7 +69,7 @@ versions prior to 1.0.7 are in the **What's new** sections of the [README](READM
   Long-pressing any chip still opens the full message action sheet.
 - Chat: the whole-page error state scrolls on a foldable cover display with the
   keyboard open instead of overflowing.
-- Chat history: the transcript hydrates the newest 200 rows and, while that
+- Chat history: the transcript hydrates the newest 100 rows and, while that
   page is dominated by tool rows, pages back with `offset` until the prompt
   (and enough prose) is in view. A long tool-heavy turn no longer leaves one
   orphaned final reply on screen with no context.

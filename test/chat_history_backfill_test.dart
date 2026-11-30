@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_voice_composer_adapter.dart';
 
-/// A tool-heavy newest page (200 rows, no user prompt) followed by an older
+/// A tool-heavy newest page (100 rows, no user prompt) followed by an older
 /// page that holds the prompt and the reply before it. The screen must page
 /// back instead of rendering one orphaned assistant bubble.
 class _ToolHeavyBackfillHttpClient extends http.BaseClient {
@@ -18,8 +18,7 @@ class _ToolHeavyBackfillHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (request.method != 'GET' ||
-        !request.url.path.endsWith('/messages')) {
+    if (request.method != 'GET' || !request.url.path.endsWith('/messages')) {
       return http.StreamedResponse(
         Stream.value(utf8.encode(jsonEncode({'error': 'unexpected request'}))),
         404,
@@ -27,17 +26,18 @@ class _ToolHeavyBackfillHttpClient extends http.BaseClient {
       );
     }
     requests.add(request.url);
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     if (offset == 0) {
       return _jsonResponse([
-        for (var i = 0; i < 199; i++)
+        for (var i = 0; i < 99; i++)
           {
             'id': 1000 + i,
             'role': 'tool',
             'tool_name': 'terminal',
             'content': '{"output":"step $i"}',
           },
-        {'id': 1199, 'role': 'assistant', 'content': 'tail reply'},
+        {'id': 1099, 'role': 'assistant', 'content': 'tail reply'},
       ]);
     }
     return _jsonResponse([
@@ -101,9 +101,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(client.requests, hasLength(2));
-    expect(client.requests[0].queryParameters['limit'], '200');
+    expect(client.requests[0].queryParameters['limit'], '100');
     expect(client.requests[0].queryParameters['offset'], isNull);
-    expect(client.requests[1].queryParameters['offset'], '200');
+    expect(client.requests[1].queryParameters['offset'], '100');
     expect(find.text('older prompt'), findsOneWidget);
     expect(find.text('older answer'), findsOneWidget);
     expect(find.text('tail reply'), findsOneWidget);
