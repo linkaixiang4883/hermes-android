@@ -1,8 +1,51 @@
-# Hermes Android — v3.2.8
+# Hermes Android — v3.2.8 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
-> **v2.0.0** merges the community Remote Gateway edition contributed by
+> [!IMPORTANT]
+> **This is a community fork, not the upstream project.** It is maintained by
+> [linkaixiang4883](https://github.com/linkaixiang4883) from
+> [rusty4444/hermes-android](https://github.com/rusty4444/hermes-android).
+> Upstream created Hermes Android and its documentation; the original authors
+> and contributors keep the credit. Releases, APKs, and issue handling in this
+> repository belong to the fork — please report fork-specific bugs here, not
+> upstream. See [About this fork](#about-this-fork) for what changed.
+
+> **中文说明：** 本仓库是
+> [rusty4444/hermes-android](https://github.com/rusty4444/hermes-android) 的社区分支，
+> 由 [linkaixiang4883](https://github.com/linkaixiang4883) 独立维护，不是上游或
+> Nous Research 的官方发布。发布包、Issue 与支持范围均以本仓库为准。
+
+## About this fork
+
+This repository is a community derivative of
+[rusty4444/hermes-android](https://github.com/rusty4444/hermes-android),
+maintained independently by
+[linkaixiang4883](https://github.com/linkaixiang4883). It is **not** an
+official Hermes Agent, Nous Research, or upstream Hermes Android release.
+
+The upstream project created the app, its design, screenshots, and most of the
+documentation in this file. This fork keeps that history and attribution, and
+adds:
+
+- Chinese-first UI work and additional `zh` / `zh_Hans` strings on top of the
+  upstream localization catalogue.
+- Compatibility with the Hermes **0.23.2 legacy dashboard**: Desktop Gateway
+  JSON-RPC over `/api/ws` on port `9119`, same-origin REST, mutation fences,
+  lifecycle events, and Projects cache/list refresh.
+- A **200-row** chat transcript window with offset backfill, and projection of
+  stored `/skill` invocations to the typed command instead of the full skill
+  body.
+- Independent Android `versionCode` releases while `versionName` stays aligned
+  with upstream `3.2.8`. Upstream is ported feature by feature; this fork does
+  not merge the upstream tree wholesale.
+
+Upstream snapshot: `v3.2.8` (`aec3041`). Fork releases and APKs are published
+from this repository's [Releases](https://github.com/linkaixiang4883/hermes-android/releases)
+page. Maintenance is best-effort and may lag upstream; upstream remains the
+canonical project for new features.
+
+> **Upstream history (v2.0.0):** merges the community Remote Gateway edition contributed by
 > [@CristianGCiocoi](https://github.com/CristianGCiocoi), with review and
 > testing from [@AI-Guru](https://github.com/AI-Guru) and
 > [@grunjol](https://github.com/grunjol). The merge brings a unified Desktop
@@ -14,15 +57,16 @@ Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — ch
 
 ## Current release
 
-- Version: **3.2.8** (build 3008)
-- Package: `com.hermesagent.hermes_android`
-- Recommended APK for modern phones: ARM64 release build from the
+- Version: **3.2.8** (build 3008), aligned with upstream `v3.2.8` (`aec3041`).
+- Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
+- Recommended APK for modern phones: ARM64 build from this fork's
   [Releases](https://github.com/linkaixiang4883/hermes-android/releases) page.
-- Production builds are signed with a private release keystore. Debug APKs
-  signed with the Android debug certificate remain available for testing
-  under the `com.hermesagent.hermes_android.dev` package ID.
-- Previous upstream releases remain available from the
-  [Releases](https://github.com/rusty4444/hermes-android/releases) page.
+- **Signing:** the fork's current APKs are signed with the Android **debug**
+  certificate (`CN=Android Debug`). Treat them as test builds — they are not
+  signed with upstream's production release key. Verify the certificate before
+  installing if that distinction matters to you.
+- Upstream's own releases remain available from the
+  [upstream Releases](https://github.com/rusty4444/hermes-android/releases) page.
 
 ## Remote Gateway edition highlights
 
@@ -299,12 +343,16 @@ v2.0.0 merges the community Remote Gateway edition from
 
 ## Features
 
+> The `8642`-specific bullets below describe the legacy API-key path. The
+> recommended `9119` Desktop Gateway provides chat, sessions, approvals, and
+> attachments over `/api/ws`; the same dashboard also powers the drawer screens.
+
 - **Hermes chat on Android** — browse sessions, create new chats, and send prompts to your Hermes Agent.
-- **Streaming responses** — chat uses the Hermes Gateway OpenAI-compatible streaming endpoint: `POST /v1/chat/completions`. Tokens appear in real-time with smooth auto-scroll.
+- **Streaming responses** — on the legacy `8642` path, chat uses the Hermes Gateway OpenAI-compatible streaming endpoint `POST /v1/chat/completions`; the `9119` Desktop Gateway streams over `/api/ws`. Tokens appear in real-time with smooth auto-scroll.
 - **Messaging-style UI** — dark/light/system themes, gold Hermes accent color (`#D4AF37`), markdown rendering, relative timestamps, and responsive phone/tablet layouts.
 - **Gold/black Hermes branding** — distinctive gold accent on black background, custom app icon with mipmap densities, agent messages use grey bubbles.
-- **Gateway API integration** — sessions and chat run through the Hermes Gateway API Server, normally on port `8642`, with HTTP and HTTPS endpoints supported. Reverse-proxy deployments can set a gateway path prefix that is applied before `/api` and `/v1` routes.
-- **Dashboard integrations** — Memory, Cron Jobs, Skills, and Settings screens use the Hermes dashboard API (default port `9119`, configurable per connection) on the same host. Works with open (`--insecure`) dashboards, **password-protected dashboards** via the built-in login, and proxied dashboards where auth is injected upstream.
+- **Gateway API integration** — on the legacy `8642` path, sessions and chat run through the Hermes Gateway API Server, with HTTP and HTTPS endpoints supported. Reverse-proxy deployments can set a gateway path prefix that is applied before `/api` and `/v1` routes.
+- **Dashboard integrations** — Memory, Cron Jobs, Skills, and Settings screens use the Hermes dashboard API (default port `9119`, configurable per connection) on the same host. Works with password-protected dashboards, open dashboards on older builds, and proxied dashboards where auth is injected upstream.
 - **Model settings** — view and change the configured Hermes model where the dashboard exposes model settings.
 - **Cron management** — list, trigger, pause/resume, create, edit, and delete scheduled Hermes cron jobs.
 - **Skills browser** — view available Hermes skills with descriptions and trigger conditions.
@@ -315,6 +363,10 @@ v2.0.0 merges the community Remote Gateway edition from
 - **Voice chat** — microphone dictation sends recognised speech to Hermes, with optional text-to-speech replies.
 
 ## Screenshots
+
+> These screenshots come from upstream and predate the fork's V3 shell. The
+> current app uses the five-destination V3 layout (Chats, Crons, Projects,
+> Activity, More) with ten palettes.
 
 <table>
   <tr>
@@ -334,13 +386,26 @@ v2.0.0 merges the community Remote Gateway edition from
 
 ## Quick start
 
+### Connection modes
+
+| Mode | Port | Auth | Notes |
+| --- | --- | --- | --- |
+| **Desktop Gateway (recommended)** | `9119` (`hermes dashboard`) | dashboard auth, if configured | Full app: sessions, streaming, approvals, clarify, attachments. New connections do not need an API key. |
+| **Legacy API Server** | `8642` | `API_SERVER_KEY` | Chat/session fallback; one image per message, no multi-select. |
+
+The walkthrough below uses the legacy `8642` API-key path. To use the
+recommended `9119` path, open the same **+** dialog with the dashboard host and
+port, and leave **API Key** blank; the app connects to the dashboard's
+`/api/ws` Desktop Gateway.
+
 ### Prerequisites
 
 - Android device or emulator (Android 8+).
 - Hermes Agent installed on the host machine.
-- Hermes Gateway API Server reachable from the Android device.
-- `API_SERVER_KEY` from the Hermes host environment (`~/.hermes/.env`).
-- Optional: Hermes dashboard reachable for Memory/Cron/Skills/Settings screens.
+- A reachable transport: the Hermes dashboard on `9119` (recommended), or the
+  Gateway API Server on `8642` with `API_SERVER_KEY` for legacy connections.
+- Dashboard access for the recommended `9119` path; it also powers
+  Memory/Cron/Skills/Settings.
 
 Hermes Agent docs: <https://hermes-agent.nousresearch.com/docs>
 
@@ -357,7 +422,7 @@ adb install Hermes-Android-2.0.1-arm64-release.apk
 
 If sideloading directly on Android, enable **Install unknown apps** for your browser or file manager, then open the downloaded APK.
 
-### 1. Start the Gateway API Server
+### 1. (Legacy API-key mode) Start the Gateway API Server
 
 The Android chat/session features connect to the Hermes Gateway API Server. It must bind to an address your phone can reach, not only `127.0.0.1`.
 
@@ -367,9 +432,10 @@ Use your normal Hermes gateway/API-server startup command and confirm:
 - port is usually `8642`
 - `API_SERVER_KEY` is available in `~/.hermes/.env`
 
-### 2. Optional: start the dashboard for drawer features
+### 2. Start the dashboard (recommended transport, also drawer features)
 
-Memory, Cron Jobs, Skills, and Settings use the Hermes dashboard API (default port `9119`).
+The dashboard on port `9119` is the recommended Desktop Gateway transport and
+also powers Memory, Cron Jobs, Skills, and Settings.
 
 Open dashboard (no login):
 
@@ -377,13 +443,18 @@ Open dashboard (no login):
 hermes dashboard --insecure --host 0.0.0.0 --tui --port 9119
 ```
 
+> Newer Hermes builds require an authentication provider before a dashboard can
+> bind to a non-loopback address; `--insecure` only works on older builds. If
+> the app receives a `401` / `no_cookie` response, configure dashboard auth and
+> enter the credentials in the app's dashboard settings.
+
 Password-protected dashboard (recommended on shared networks) — start it with a
 basic-auth provider instead of `--insecure`, then enter the username/password in
 the app's **Dashboard / Proxy Settings** dialog (see [Dashboard access](#4-optional-configure-dashboard-access)).
 
 > `--host 0.0.0.0` is required when connecting from another device. A localhost-only dashboard cannot be reached from Android.
 
-### 3. Connect the app
+### 3. Connect the app (legacy API-key walkthrough)
 
 1. Put the Android device and Hermes host on the same Wi-Fi/LAN (or connect via Tailscale — see below).
 2. Find the Hermes host IP:
@@ -403,6 +474,8 @@ the app's **Dashboard / Proxy Settings** dialog (see [Dashboard access](#4-optio
    - **Host:** the host IP, e.g. `192.168.1.50`
    - **Port:** `8642`
    - **API Key:** `API_SERVER_KEY` from the Hermes machine
+   - **Recommended alternative:** for the `9119` Desktop Gateway, use the
+     dashboard port and leave **API Key** blank.
 6. If your deployment is behind a reverse proxy path, expand **Custom proxy and dashboard details** and set the gateway/dashboard prefixes there. Do not put URL paths in the Host field; the Host field is just the scheme, hostname, and optional port.
 7. Tap the saved connection to browse sessions.
 8. Tap a session to start chatting, or create a new one.
@@ -488,9 +561,14 @@ In the Android app connection dialog:
 - **Port:** `8642`
 - **API Key:** `API_SERVER_KEY`
 
+For the recommended `9119` Desktop Gateway, use the same Tailscale host with the dashboard port and leave **API Key** blank.
+
 If using Memory/Cron/Skills/Settings remotely, keep the dashboard reachable on the same Tailscale host at port `9119`.
 
 ## Connect over HTTPS
+
+> The examples below describe the legacy `8642` API-key path. The `9119`
+> Desktop Gateway uses the same HTTPS host with the dashboard port.
 
 For hosted/reverse-proxy deployments (e.g., Hugging Face Spaces, VPS with nginx/Caddy), enter the full HTTPS URL in the **Host** field:
 
@@ -502,7 +580,7 @@ If no port is included, the app uses port `443`. If your HTTPS service uses a cu
 
 Leave the **Port** field blank and the app infers the scheme default — `443` for HTTPS, `8642` for HTTP. A value typed into **Port** is always used as-is, including `8642` over HTTPS (for example a `tailscale serve` endpoint that terminates TLS on the API-server port). A port inside the Host URL (`https://host.example.com:8443`) takes precedence over the Port field.
 
-For HTTPS connections, dashboard drawer screens use the same external HTTPS port. For local HTTP/LAN connections, chat uses port `8642` and dashboard screens use port `9119`.
+For HTTPS connections, dashboard drawer screens use the same external HTTPS port. On the legacy path, local HTTP/LAN chat uses port `8642` and dashboard screens use port `9119`; the recommended `9119` Desktop Gateway uses one dashboard connection for both.
 
 ### Reverse-proxy paths
 
@@ -532,16 +610,18 @@ dashboard routes such as
 
 ```text
 Android app (Flutter)
-├─ Gateway API Server, port 8642 or HTTPS proxy prefix
-│  ├─ GET /api/sessions
-│  ├─ GET /api/sessions/{id}/messages
-│  └─ POST /v1/chat/completions  (SSE streaming)
-└─ Hermes dashboard, port 9119 or HTTPS proxy prefix
-   ├─ /api/memory
-   ├─ /api/cron/jobs
-   ├─ /api/skills
-   └─ /api/model/*
+├─ Hermes dashboard, port 9119 (primary Desktop Gateway)
+│  ├─ /api/ws  (JSON-RPC: sessions, prompts, approvals, clarify)
+│  └─ /api/*   (sessions, messages, projects, cron, model, memory)
+└─ Hermes Gateway API Server, port 8642 (legacy API-key mode)
+   ├─ GET /api/sessions
+   ├─ GET /api/sessions/{id}/messages
+   └─ POST /v1/chat/completions  (SSE streaming)
 ```
+
+The `9119` Desktop Gateway is this fork's primary transport; the `8642` API
+server is retained for legacy API-key connections. HTTPS reverse proxies can
+front either path.
 
 ## Using the app
 
@@ -633,8 +713,12 @@ cd hermes-android
 flutter pub get
 flutter analyze
 flutter test
-flutter run -d android
+flutter devices          # pick a device id
+flutter run -d <device-id>
 ```
+
+On hosts with an HTTP proxy, clear `HTTP_PROXY` / `HTTPS_PROXY` for
+`flutter test` so the loopback WebSocket fixtures are not intercepted.
 
 ## Build release APKs
 
@@ -663,6 +747,9 @@ build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
 build/app/outputs/flutter-apk/app-x86_64-release.apk
 ```
 
+These Gradle outputs are **unsigned**; sign them with your own keystore before
+distributing.
+
 ## Release checklist
 
 Every release PR must complete [`CODE_QUALITY_CHECKLIST.md`](CODE_QUALITY_CHECKLIST.md) before tagging or publishing APKs. The checklist covers analysis, architecture, UX, security, release, and manual smoke-test checks.
@@ -672,7 +759,7 @@ Minimum release flow:
 1. Update `pubspec.yaml` version.
 2. Complete `CODE_QUALITY_CHECKLIST.md` and record any exceptions in the release PR.
 3. Build split release APKs.
-4. Tag the release, e.g. `v1.0.0`.
+4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.2.8-3008`.
 5. Create a GitHub Release with all APK assets.
 6. Confirm the repository visibility and release assets on GitHub.
 
@@ -680,7 +767,7 @@ Minimum release flow:
 
 ### I can see sessions but dashboard drawer screens fail
 
-Chat/session features use port `8642`. Memory, Cron Jobs, Skills, and Settings use the dashboard on port `9119`. Start the dashboard with `--host 0.0.0.0` and make sure port `9119` is reachable over Wi-Fi or Tailscale.
+Chat/session features use port `8642` on the legacy API-key path; the recommended `9119` Desktop Gateway uses `/api/ws` for the same features. Memory, Cron Jobs, Skills, and Settings use the dashboard on port `9119`. Start the dashboard with `--host 0.0.0.0` and make sure port `9119` is reachable over Wi-Fi or Tailscale.
 
 ### Chat fails with an auth error
 
@@ -733,6 +820,9 @@ For hosted paths such as `https://your-hermes-host.example.com/profile/peter`, e
 
 ## Project structure
 
+> This tree is an upstream-era overview. The current V3 shell lives under
+> `lib/core/screens/` (Workspace, Chat, Projects, Crons, Settings).
+
 ```text
 lib/
 ├── main.dart                          # App shell, saved connections, navigation drawer
@@ -761,6 +851,11 @@ lib/
 
 ## Credits
 
+- **rusty4444 (Sam Russell)** — created Hermes Android: the upstream app,
+  documentation, screenshots, and release infrastructure. This fork starts
+  from upstream `v3.2.8` (`aec3041`).
+- **The upstream contributors** — their work is described throughout this
+  README and in the upstream repository's history.
 - **simplaerai-sv** — kept the attachment composer, multiline captions, and
   Send button usable above the keyboard across narrow, landscape, and
   large-text layouts, with focused widget regressions in PR #139 (v2.1.18).
@@ -802,4 +897,7 @@ lib/
 
 ## License
 
-MIT
+MIT. Upstream Hermes Android is Copyright (c) 2026 Sam Russell and
+contributors; the upstream license text is preserved in [LICENSE](LICENSE).
+This fork's changes are released under the same terms. See [NOTICE.md](NOTICE.md)
+for the fork status and attribution.
