@@ -10,10 +10,12 @@ import '../services/connection_manager.dart';
 import '../services/app_update_service.dart';
 import '../services/keep_alive_controller.dart';
 import '../services/notification_prefs.dart';
+import '../services/plugin_capability_store.dart';
 import '../services/turn_notification_service.dart';
 import '../widgets/config_backup_card.dart';
 import '../widgets/chat_density_settings_card.dart';
 import '../widgets/fallback_models.dart';
+import '../widgets/plugin_settings_card.dart';
 import '../widgets/theme_palette_picker.dart';
 import '../widgets/update_available_dialog.dart';
 import '../widgets/text_size_settings_card.dart';
@@ -28,11 +30,13 @@ class SettingsScreen extends StatefulWidget {
   /// Test seams: production passes null and uses the real service/package info.
   final AppUpdateService? updateService;
   final Future<String?> Function()? installedVersionLoader;
+  final PluginCapabilityStore? userTodoCapability;
 
   const SettingsScreen({
     required this.connection,
     this.updateService,
     this.installedVersionLoader,
+    this.userTodoCapability,
     super.key,
   });
 
@@ -270,12 +274,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
   }
 
+  List<Widget> _pluginWidgets() => [
+    _buildSectionHeader(context.l10n.plugins),
+    PluginSettingsCard(
+      connection: widget.connection,
+      userTodoCapability: widget.userTodoCapability,
+    ),
+    const SizedBox(height: 16),
+  ];
+
   Widget _buildBody() {
     if (_loading) {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
           ..._appearanceWidgets(),
+          ..._pluginWidgets(),
           const Card(
             child: Padding(
               padding: EdgeInsets.all(24),
@@ -293,6 +307,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           ..._appearanceWidgets(),
+          ..._pluginWidgets(),
           Center(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -338,6 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         ..._appearanceWidgets(),
+        ..._pluginWidgets(),
         // ---- Section: Model ----
         _buildSectionHeader(context.l10n.profile_default_model),
         Text(
@@ -622,10 +638,7 @@ class _AboutCard extends StatefulWidget {
   final AppUpdateService? updateService;
   final Future<String?> Function()? installedVersionLoader;
 
-  const _AboutCard({
-    this.updateService,
-    this.installedVersionLoader,
-  });
+  const _AboutCard({this.updateService, this.installedVersionLoader});
 
   @override
   State<_AboutCard> createState() => _AboutCardState();

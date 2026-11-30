@@ -6,10 +6,10 @@ import '../services/live_work_store.dart';
 
 /// Compact, collapsible Live Work stack above the composer.
 ///
-/// The transcript's GatewaySubagentCard remains the in-turn detail view; this
-/// stack is the session-level roster of work that is still running (or just
-/// finished), including background processes that never produce a transcript
-/// card.
+/// Running/queued subagents plus running (and up to two just-finished)
+/// background processes. Completed subagents are removed, matching the
+/// desktop composer stack; the transcript's GatewaySubagentCard remains the
+/// in-turn detail view.
 class LiveWorkStatusStack extends StatefulWidget {
   final LiveWorkStore store;
 
@@ -28,10 +28,15 @@ class _LiveWorkStatusStackState extends State<LiveWorkStatusStack> {
       animation: widget.store,
       builder: (context, _) {
         final store = widget.store;
-        if (!store.hasWork) return const SizedBox.shrink();
-        final total = store.subagents.length + store.processes.length;
+        final liveSubagents = store.subagents
+            .where((agent) => agent.isRunning)
+            .toList(growable: false);
+        if (liveSubagents.isEmpty && store.processes.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final total = liveSubagents.length + store.processes.length;
         final rows = <Widget>[
-          for (final agent in store.subagents.take(3))
+          for (final agent in liveSubagents.take(3))
             _LiveWorkRow(
               icon: Icons.hub_outlined,
               title: agent.goal.isEmpty ? agent.id : agent.goal,
@@ -88,7 +93,7 @@ class _LiveWorkStatusStackState extends State<LiveWorkStatusStack> {
                       Expanded(
                         child: Text(
                           context.l10n.live_work_summary(
-                            store.subagents.length,
+                            liveSubagents.length,
                             store.processes.length,
                           ),
                           maxLines: 1,

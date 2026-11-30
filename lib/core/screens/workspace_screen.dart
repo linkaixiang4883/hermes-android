@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/attachment_draft.dart';
 import '../models/hermes_project.dart';
 import '../models/live_work.dart';
+import '../models/plugin_capability.dart';
 import '../models/projects_tree_overview.dart';
 import '../services/android_share_intent_service.dart';
 import '../services/app_update_service.dart';
@@ -34,6 +35,8 @@ import '../services/keep_alive_controller.dart';
 import '../services/live_session_watcher.dart';
 import '../services/observed_turn_store.dart';
 import '../services/local_chat_pin_store.dart';
+import '../services/plugin_capability_store.dart';
+import '../services/plugin_preferences.dart';
 import '../services/prompt_notifier.dart';
 import '../services/project_folder_provisioner.dart';
 import '../services/projects_repository.dart';
@@ -45,6 +48,7 @@ import '../services/shared_attachment_preparer.dart';
 import '../widgets/home_pane.dart' show HomeSessionsLoader;
 import '../widgets/update_available_dialog.dart';
 import '../theme/hermes_theme.dart';
+import 'user_todo_screen.dart';
 import '../models/pending_prompt.dart';
 import '../utils/activity_feed.dart';
 import '../utils/home_turn_signals.dart';
@@ -259,6 +263,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   QuickChatStore? _quickChats;
   HermesRestClient? _sessionsApi;
   DashboardClient? _archivedSessionsClient;
+  DashboardClient? _ownedPluginDashboard;
+  late final PluginCapabilityStore _pluginCapability;
   bool _ownsRepository = false;
   bool _initialized = false;
   late final Future<void> _initialization;
@@ -714,6 +720,16 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   @override
   void initState() {
     super.initState();
+    _pluginCapability = PluginCapabilityStore(
+      pluginId: 'user-todo',
+      loadPlugins: () => _pluginDashboard.apiGetPublicList(
+        'dashboard/plugins',
+        queryParameters: widget.connection.profileQuery,
+      ),
+      loadEnabled: () =>
+          PluginPreferences.isEnabled(widget.connection.id, 'user-todo'),
+    )..addListener(_onPluginCapabilityChanged);
+    unawaited(_pluginCapability.refresh());
     _initialization = _initialize();
     final legacyText = widget.initialSharedText?.trim();
     final sharedPayload =
@@ -734,6 +750,20 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         if (mounted) unawaited(_promptForUpdateOnLaunch());
       });
     }
+  }
+
+  void _onPluginCapabilityChanged() {
+    if (mounted) setState(() {});
+  }
+
+  DashboardClient get _pluginDashboard {
+    final registry = widget.gatewayRegistry;
+    if (registry != null) {
+      return registry.clientFor(widget.connection).dashboard;
+    }
+    return _ownedPluginDashboard ??= buildConnectionDashboard(
+      widget.connection,
+    );
   }
 
   /// Advisory only: a launch must never be delayed or blocked by this check.
@@ -905,6 +935,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     // http.Client pools that leak otherwise.
     _sessionsApi?.close();
     _archivedSessionsClient?.close();
+    _pluginCapability.removeListener(_onPluginCapabilityChanged);
+    _pluginCapability.dispose();
+    if (widget.gatewayRegistry == null) _ownedPluginDashboard?.close();
     _observedTurns?.dispose();
     super.dispose();
   }
@@ -1041,7 +1074,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             loadHead: _loadSessionsHead,
             loadMore: _loadMoreWorkspaceSessions,
             onOpenSession: (session) => unawaited(
-              _openSession(session, projectName: _chatProjectLabels[session.id]),
+              _openSession(
+                session,
+                projectName: _chatProjectLabels[session.id],
+              ),
             ),
           ),
         );
@@ -1055,12 +1091,16 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           blockedOnly: true,
         );
       case HermesDestination.more:
-        return MorePane(
-          sections: buildMoreSections(
-            dashboardReachable: _dashboardReachable,
-            l10n: context.l10n,
+        return ListenableBuilder(
+          listenable: _pluginCapability,
+          builder: (context, _) => MorePane(
+            sections: buildMoreSections(
+              dashboardReachable: _dashboardReachable,
+              l10n: context.l10n,
+              userTodo: _pluginCapability.snapshot,
+            ),
+            onSelect: _openMoreEntry,
           ),
-          onSelect: _openMoreEntry,
         );
     }
   }
@@ -1096,8 +1136,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
-  void _push(Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  Future<void> _push(Widget screen) {
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   /// Opens a chat from the Home digest.
@@ -1575,11 +1617,13 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         title: title,
         view: view,
         pinStore: _pinStore,
-        onSetPinned: usesDashboardRest(widget.connection) &&
+        onSetPinned:
+            usesDashboardRest(widget.connection) &&
                 view != WorkspaceSessionView.archivedQuick
             ? _setSessionPinned
             : null,
-        onSetArchived: usesDashboardRest(widget.connection) &&
+        onSetArchived:
+            usesDashboardRest(widget.connection) &&
                 view != WorkspaceSessionView.archivedQuick
             ? _setSessionArchived
             : null,
@@ -1755,8 +1799,39 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         _push(SkillsScreen(connection: connection));
       case 'memory':
         _push(MemoryScreen(connection: connection));
+      case 'user-todo':
+        final snapshot = _pluginCapability.snapshot;
+        if (snapshot.status == PluginCapabilityStatus.available) {
+          _push(
+            UserTodoScreen(connection: connection, dashboard: _pluginDashboard),
+          );
+        } else if (snapshot.reason == PluginCapabilityReason.probeFailed) {
+          unawaited(_pluginCapability.refresh(force: true));
+        } else {
+          unawaited(
+            _push(
+              SettingsScreen(
+                connection: connection,
+                userTodoCapability: _pluginCapability,
+              ),
+            ).then((_) {
+              if (!mounted) return;
+              unawaited(_pluginCapability.refresh(force: true));
+            }),
+          );
+        }
       case 'settings':
-        _push(SettingsScreen(connection: connection));
+        unawaited(
+          _push(
+            SettingsScreen(
+              connection: connection,
+              userTodoCapability: _pluginCapability,
+            ),
+          ).then((_) {
+            if (!mounted) return;
+            unawaited(_pluginCapability.refresh(force: true));
+          }),
+        );
       case 'dashboard':
         unawaited(_openDashboard());
     }

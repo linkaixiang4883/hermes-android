@@ -3029,6 +3029,184 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get session_reclaimed_notice =>
       'This session was reclaimed by the server. Reconnecting…';
+
+  @override
+  String get user_todo => 'User todo';
+
+  @override
+  String get user_todo_subtitle => 'Decisions and actions recorded for you';
+
+  @override
+  String get user_todo_settings_subtitle =>
+      'Show the user-todo plugin for this connection';
+
+  @override
+  String get user_todo_disabled_in_settings => 'Turned off in Settings';
+
+  @override
+  String get user_todo_not_enabled_on_connection =>
+      'The user-todo plugin is not enabled on this connection';
+
+  @override
+  String get user_todo_requires_dashboard_login =>
+      'Sign in to the Hermes dashboard to use user-todo';
+
+  @override
+  String get user_todo_probe_failed =>
+      'Could not check the user-todo plugin. Tap to retry.';
+
+  @override
+  String get user_todo_profile_hint =>
+      'Leave the profile blank to use the server\'s current profile';
+
+  @override
+  String user_todo_detected(String version) {
+    return 'Detected (v$version)';
+  }
+
+  @override
+  String get user_todo_not_detected => 'Not detected on this connection';
+
+  @override
+  String get user_todo_recheck => 'Check again';
+
+  @override
+  String get user_todo_load_failed => 'Could not load your todo list.';
+
+  @override
+  String get user_todo_empty => 'No items';
+
+  @override
+  String get user_todo_completed => 'Completed';
+
+  @override
+  String get user_todo_reopened => 'Reopened';
+
+  @override
+  String get user_todo_archived => 'Archived';
+
+  @override
+  String user_todo_remaining(int count) {
+    return '$count more';
+  }
+
+  @override
+  String get user_todo_status_open => 'Open';
+
+  @override
+  String get user_todo_status_done => 'Done';
+
+  @override
+  String get user_todo_status_archived => 'Archived';
+
+  @override
+  String get user_todo_priority_low => 'Low';
+
+  @override
+  String get user_todo_priority_normal => 'Normal';
+
+  @override
+  String get user_todo_priority_high => 'High';
+
+  @override
+  String get user_todo_kind_action => 'Action';
+
+  @override
+  String get user_todo_kind_decision => 'Decision';
+
+  @override
+  String get plugins => 'Plugins';
+
+  @override
+  String get user_todo_search => 'Search todos';
+
+  @override
+  String get user_todo_all_projects => 'All projects';
+
+  @override
+  String get user_todo_create => 'New todo';
+
+  @override
+  String get user_todo_edit => 'Edit todo';
+
+  @override
+  String get user_todo_delete => 'Delete';
+
+  @override
+  String get user_todo_delete_confirm => 'Delete this todo permanently?';
+
+  @override
+  String get user_todo_title => 'Title';
+
+  @override
+  String get user_todo_detail => 'Detail';
+
+  @override
+  String get user_todo_priority => 'Priority';
+
+  @override
+  String get user_todo_kind => 'Kind';
+
+  @override
+  String get user_todo_due => 'Due date';
+
+  @override
+  String get user_todo_project => 'Project';
+
+  @override
+  String get user_todo_clear_due => 'Clear due date';
+
+  @override
+  String get user_todo_save => 'Save';
+
+  @override
+  String get user_todo_cancel => 'Cancel';
+
+  @override
+  String get user_todo_load_more => 'Load more';
+
+  @override
+  String get user_todo_required_title => 'Title is required';
+
+  @override
+  String get user_todo_no_project => 'No project';
+
+  @override
+  String get user_todo_saved => 'Saved';
+
+  @override
+  String get user_todo_created => 'Created';
+
+  @override
+  String get user_todo_save_failed => 'Could not save the todo.';
+
+  @override
+  String get user_todo_delete_failed => 'Could not delete the todo.';
+
+  @override
+  String get user_todo_action_failed => 'The action failed.';
+
+  @override
+  String get user_todo_item_missing =>
+      'This todo no longer exists. Refresh the list.';
+
+  @override
+  String get user_todo_checking => 'Checking…';
+
+  @override
+  String get user_todo_toggle_failed => 'Could not save the plugin setting.';
+
+  @override
+  String get user_todo_mark_complete => 'Mark complete';
+
+  @override
+  String get user_todo_reopen_action => 'Reopen';
+
+  @override
+  String get user_todo_archive_action => 'Archive';
+
+  @override
+  String get user_todo_view => 'View';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).

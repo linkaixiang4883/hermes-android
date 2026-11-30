@@ -964,6 +964,10 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    // The new todo row pushes the last entry under the bottom bar; nudge it
+    // clear before tapping.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open the Hermes dashboard'));
     await tester.pumpAndSettle();
 

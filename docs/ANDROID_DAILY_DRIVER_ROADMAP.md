@@ -253,6 +253,7 @@ Global operational timeline and action center:
 - Memory;
 - Profiles;
 - MCP and Plugins;
+- Native user-todo list (dashboard plugin; per-connection toggle; capability probe);
 - Diagnostics and logs;
 - Settings.
 

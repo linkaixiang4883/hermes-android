@@ -63,4 +63,28 @@ void main() {
 
     expect(find.byKey(const Key('live-work-status-stack')), findsNothing);
   });
+
+  testWidgets('completed subagents never keep the stack visible', (
+    tester,
+  ) async {
+    final store = LiveWorkStore(
+      interval: const Duration(hours: 1),
+      initialSubagents: const [
+        LiveSubagent(
+          id: 'sub-done',
+          goal: 'finished task',
+          status: 'completed',
+        ),
+      ],
+      loadSubagents: () async => const [],
+      loadProcesses: () async => const [],
+    );
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(
+      testAppWithL10n(Scaffold(body: LiveWorkStatusStack(store: store))),
+    );
+
+    expect(find.byKey(const Key('live-work-status-stack')), findsNothing);
+  });
 }

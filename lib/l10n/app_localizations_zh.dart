@@ -2924,6 +2924,179 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get session_reclaimed_notice => '此会话已由服务器回收，正在重新连接…';
+
+  @override
+  String get user_todo => '用户待办';
+
+  @override
+  String get user_todo_subtitle => '需要你拍板或动手的事项';
+
+  @override
+  String get user_todo_settings_subtitle => '在此连接显示用户待办插件';
+
+  @override
+  String get user_todo_disabled_in_settings => '已在设置中关闭';
+
+  @override
+  String get user_todo_not_enabled_on_connection => '此连接未启用 user-todo 插件';
+
+  @override
+  String get user_todo_requires_dashboard_login =>
+      '请先登录 Hermes dashboard 再使用用户待办';
+
+  @override
+  String get user_todo_probe_failed => '无法检测 user-todo 插件，点此重试。';
+
+  @override
+  String get user_todo_profile_hint => 'Profile 留空时使用服务器当前 profile';
+
+  @override
+  String user_todo_detected(String version) {
+    return '已检测到（v$version）';
+  }
+
+  @override
+  String get user_todo_not_detected => '此连接未检测到';
+
+  @override
+  String get user_todo_recheck => '重新检测';
+
+  @override
+  String get user_todo_load_failed => '加载待办失败。';
+
+  @override
+  String get user_todo_empty => '暂无待办';
+
+  @override
+  String get user_todo_completed => '已完成';
+
+  @override
+  String get user_todo_reopened => '已重新打开';
+
+  @override
+  String get user_todo_archived => '已归档';
+
+  @override
+  String user_todo_remaining(int count) {
+    return '还有 $count 条';
+  }
+
+  @override
+  String get user_todo_status_open => '未完成';
+
+  @override
+  String get user_todo_status_done => '已完成';
+
+  @override
+  String get user_todo_status_archived => '已归档';
+
+  @override
+  String get user_todo_priority_low => '低';
+
+  @override
+  String get user_todo_priority_normal => '普通';
+
+  @override
+  String get user_todo_priority_high => '高';
+
+  @override
+  String get user_todo_kind_action => '行动';
+
+  @override
+  String get user_todo_kind_decision => '拍板';
+
+  @override
+  String get plugins => '插件';
+
+  @override
+  String get user_todo_search => '搜索待办';
+
+  @override
+  String get user_todo_all_projects => '全部项目';
+
+  @override
+  String get user_todo_create => '新建待办';
+
+  @override
+  String get user_todo_edit => '编辑待办';
+
+  @override
+  String get user_todo_delete => '删除';
+
+  @override
+  String get user_todo_delete_confirm => '永久删除这条待办？';
+
+  @override
+  String get user_todo_title => '标题';
+
+  @override
+  String get user_todo_detail => '详情';
+
+  @override
+  String get user_todo_priority => '优先级';
+
+  @override
+  String get user_todo_kind => '类型';
+
+  @override
+  String get user_todo_due => '截止日期';
+
+  @override
+  String get user_todo_project => '项目';
+
+  @override
+  String get user_todo_clear_due => '清除截止日期';
+
+  @override
+  String get user_todo_save => '保存';
+
+  @override
+  String get user_todo_cancel => '取消';
+
+  @override
+  String get user_todo_load_more => '加载更多';
+
+  @override
+  String get user_todo_required_title => '标题不能为空';
+
+  @override
+  String get user_todo_no_project => '无项目';
+
+  @override
+  String get user_todo_saved => '已保存';
+
+  @override
+  String get user_todo_created => '已创建';
+
+  @override
+  String get user_todo_save_failed => '保存待办失败。';
+
+  @override
+  String get user_todo_delete_failed => '删除待办失败。';
+
+  @override
+  String get user_todo_action_failed => '操作失败。';
+
+  @override
+  String get user_todo_item_missing => '这条待办已不存在，请刷新列表。';
+
+  @override
+  String get user_todo_checking => '检测中…';
+
+  @override
+  String get user_todo_toggle_failed => '插件开关保存失败。';
+
+  @override
+  String get user_todo_mark_complete => '标记完成';
+
+  @override
+  String get user_todo_reopen_action => '重新打开';
+
+  @override
+  String get user_todo_archive_action => '归档';
+
+  @override
+  String get user_todo_view => '查看';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -5846,4 +6019,177 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get session_reclaimed_notice => '此会话已由服务器回收，正在重新连接…';
+
+  @override
+  String get user_todo => '用户待办';
+
+  @override
+  String get user_todo_subtitle => '需要你拍板或动手的事项';
+
+  @override
+  String get user_todo_settings_subtitle => '在此连接显示用户待办插件';
+
+  @override
+  String get user_todo_disabled_in_settings => '已在设置中关闭';
+
+  @override
+  String get user_todo_not_enabled_on_connection => '此连接未启用 user-todo 插件';
+
+  @override
+  String get user_todo_requires_dashboard_login =>
+      '请先登录 Hermes dashboard 再使用用户待办';
+
+  @override
+  String get user_todo_probe_failed => '无法检测 user-todo 插件，点此重试。';
+
+  @override
+  String get user_todo_profile_hint => 'Profile 留空时使用服务器当前 profile';
+
+  @override
+  String user_todo_detected(String version) {
+    return '已检测到（v$version）';
+  }
+
+  @override
+  String get user_todo_not_detected => '此连接未检测到';
+
+  @override
+  String get user_todo_recheck => '重新检测';
+
+  @override
+  String get user_todo_load_failed => '加载待办失败。';
+
+  @override
+  String get user_todo_empty => '暂无待办';
+
+  @override
+  String get user_todo_completed => '已完成';
+
+  @override
+  String get user_todo_reopened => '已重新打开';
+
+  @override
+  String get user_todo_archived => '已归档';
+
+  @override
+  String user_todo_remaining(int count) {
+    return '还有 $count 条';
+  }
+
+  @override
+  String get user_todo_status_open => '未完成';
+
+  @override
+  String get user_todo_status_done => '已完成';
+
+  @override
+  String get user_todo_status_archived => '已归档';
+
+  @override
+  String get user_todo_priority_low => '低';
+
+  @override
+  String get user_todo_priority_normal => '普通';
+
+  @override
+  String get user_todo_priority_high => '高';
+
+  @override
+  String get user_todo_kind_action => '行动';
+
+  @override
+  String get user_todo_kind_decision => '拍板';
+
+  @override
+  String get plugins => '插件';
+
+  @override
+  String get user_todo_search => '搜索待办';
+
+  @override
+  String get user_todo_all_projects => '全部项目';
+
+  @override
+  String get user_todo_create => '新建待办';
+
+  @override
+  String get user_todo_edit => '编辑待办';
+
+  @override
+  String get user_todo_delete => '删除';
+
+  @override
+  String get user_todo_delete_confirm => '永久删除这条待办？';
+
+  @override
+  String get user_todo_title => '标题';
+
+  @override
+  String get user_todo_detail => '详情';
+
+  @override
+  String get user_todo_priority => '优先级';
+
+  @override
+  String get user_todo_kind => '类型';
+
+  @override
+  String get user_todo_due => '截止日期';
+
+  @override
+  String get user_todo_project => '项目';
+
+  @override
+  String get user_todo_clear_due => '清除截止日期';
+
+  @override
+  String get user_todo_save => '保存';
+
+  @override
+  String get user_todo_cancel => '取消';
+
+  @override
+  String get user_todo_load_more => '加载更多';
+
+  @override
+  String get user_todo_required_title => '标题不能为空';
+
+  @override
+  String get user_todo_no_project => '无项目';
+
+  @override
+  String get user_todo_saved => '已保存';
+
+  @override
+  String get user_todo_created => '已创建';
+
+  @override
+  String get user_todo_save_failed => '保存待办失败。';
+
+  @override
+  String get user_todo_delete_failed => '删除待办失败。';
+
+  @override
+  String get user_todo_action_failed => '操作失败。';
+
+  @override
+  String get user_todo_item_missing => '这条待办已不存在，请刷新列表。';
+
+  @override
+  String get user_todo_checking => '检测中…';
+
+  @override
+  String get user_todo_toggle_failed => '插件开关保存失败。';
+
+  @override
+  String get user_todo_mark_complete => '标记完成';
+
+  @override
+  String get user_todo_reopen_action => '重新打开';
+
+  @override
+  String get user_todo_archive_action => '归档';
+
+  @override
+  String get user_todo_view => '查看';
 }

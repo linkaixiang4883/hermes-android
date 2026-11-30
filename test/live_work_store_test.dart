@@ -34,8 +34,31 @@ void main() {
           'subagent_id': 'sub-1',
           'goal': 'inspect',
         });
-        expect(store.subagents.single.status, 'completed');
-        expect(store.subagents.single.isRunning, isFalse);
+        expect(store.subagents, isEmpty);
+        expect(store.hasWork, isFalse);
+
+        store.stop();
+        store.dispose();
+      },
+    );
+
+    test(
+      'drops completed snapshot entries and keeps running/queued work',
+      () async {
+        final store = LiveWorkStore(
+          interval: const Duration(hours: 1),
+          loadSubagents: () async => const [
+            LiveSubagent(id: 'run', goal: 'running', status: 'running'),
+            LiveSubagent(id: 'done', goal: 'finished', status: 'completed'),
+            LiveSubagent(id: 'queue', goal: 'queued', status: 'queued'),
+          ],
+          loadProcesses: () async => const [],
+        );
+
+        store.start();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(store.subagents.map((agent) => agent.id), ['run', 'queue']);
 
         store.stop();
         store.dispose();

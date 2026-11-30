@@ -4,6 +4,34 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [Unreleased]
+
+### Plugins
+
+- Built-in **User todo** capability for the `user-todo` dashboard plugin:
+  per-connection switch, one-shot `/api/dashboard/plugins` discovery, native
+  list with complete/reopen/archive, create/edit/delete, search and project
+  filters, and offset paging. No repeated plugin API calls when the plugin is
+  absent.
+
+### Chat
+
+- Completed subagents are removed from the Live Work stack instead of
+  remaining as stale “done” rows.
+
+### Fixes
+
+- User todo: save failures keep the editor open with an inline server error;
+  write errors are classified by action; due/priority/kind are only sent when
+  changed; archived rows reopen; action labels are accessible; the header
+  scrolls and the FAB no longer covers the last row.
+
+### Tests
+
+- 1947 passing; `flutter analyze --no-pub --fatal-infos` clean. Added coverage
+  for project filtering, paging, delete confirmation, large-text layout,
+  action tooltips, capability force/prefs failures and client action endpoints.
+
 ## [3.2.8] - 2026-11-30
 
 ### Build 3008

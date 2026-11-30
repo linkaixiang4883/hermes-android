@@ -28,9 +28,11 @@ class LiveWorkStore extends ChangeNotifier {
     List<LiveSubagent> initialSubagents = const [],
     List<LiveProcess> initialProcesses = const [],
   }) : clock = clock ?? DateTime.now,
-       _subagents = initialSubagents,
+       _subagents = initialSubagents
+           .where((subagent) => subagent.isRunning)
+           .toList(growable: false),
        _processes = initialProcesses {
-    _processArmed = initialProcesses.isNotEmpty || initialSubagents.isNotEmpty;
+    _processArmed = initialProcesses.isNotEmpty || _subagents.isNotEmpty;
   }
 
   List<LiveSubagent> _subagents = const [];
@@ -113,11 +115,24 @@ class LiveWorkStore extends ChangeNotifier {
     if (activity == null) return;
     final id = activity.id;
     final index = _subagents.indexWhere((item) => item.id == id);
+    // Desktop's composer stack only renders running/queued subagents: a
+    // terminal event removes the row instead of leaving a "done" entry that
+    // would outlive the turn. `subagent.list` is filtered the same way in
+    // [_tick], so a late snapshot cannot resurrect it.
+    if (activity.isComplete) {
+      if (index < 0) return;
+      _subagents = [
+        for (var i = 0; i < _subagents.length; i++)
+          if (i != index) _subagents[i],
+      ];
+      notifyListeners();
+      return;
+    }
     final update = LiveSubagent(
       id: id,
       goal: activity.goal,
       model: activity.model,
-      status: activity.isComplete ? 'completed' : 'running',
+      status: 'running',
       lastTool: activity.phase == GatewaySubagentPhase.tool
           ? activity.detail
           : null,
@@ -163,7 +178,9 @@ class LiveWorkStore extends ChangeNotifier {
     _loading = true;
     final generation = ++_generation;
     try {
-      final agents = await loadSubagents();
+      final agents = (await loadSubagents())
+          .where((agent) => agent.isRunning)
+          .toList(growable: false);
       final processes =
           !_processProbeDone ||
               _processArmed ||

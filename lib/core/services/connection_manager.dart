@@ -1828,6 +1828,30 @@ class DashboardClient {
     throw Exception('Expected list response');
   }
 
+  /// Reads a public dashboard list without touching the auth preflight.
+  ///
+  /// `/api/dashboard/plugins` is intentionally public; using [apiGetList]
+  /// would first run [_authHeaders] and fail a capability probe on a
+  /// password-protected dashboard whose saved credentials are stale.
+  Future<List<dynamic>> apiGetPublicList(
+    String endpoint, {
+    Map<String, String>? queryParameters,
+  }) async {
+    final uri = Uri.parse(
+      '$_baseUrl/api/$endpoint',
+    ).replace(queryParameters: queryParameters);
+    final res = await _http.get(uri).timeout(ApiClient.requestTimeout);
+    if (res.statusCode != 200) {
+      throw DashboardHttpException(res.statusCode, res.body);
+    }
+    final decoded = jsonDecode(res.body);
+    if (decoded is List<dynamic>) return decoded;
+    if (decoded is Map<String, dynamic> && decoded['data'] is List<dynamic>) {
+      return decoded['data'] as List<dynamic>;
+    }
+    throw const FormatException('Expected a list response');
+  }
+
   /// Lists server-archived sessions from the dashboard's session router.
   ///
   /// The gateway api_server that serves the chat transport ignores the
@@ -1997,7 +2021,7 @@ class DashboardClient {
       );
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('HTTP ${res.statusCode}');
+      throw DashboardHttpException(res.statusCode, res.body);
     }
     return _decodeMapResponse(res);
   }

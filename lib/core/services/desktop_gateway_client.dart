@@ -342,6 +342,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
         proxied: connection.dashboardProxied,
         username: connection.dashboardUsername,
         password: connection.dashboardPassword,
+        gatewayProfile: connection.gatewayProfile,
       ),
       gatewayProfile: connection.gatewayProfile,
     );

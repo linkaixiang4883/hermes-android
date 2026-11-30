@@ -68,6 +68,26 @@ canonical project for new features.
 - Upstream's own releases remain available from the
   [upstream Releases](https://github.com/rusty4444/hermes-android/releases) page.
 
+## Built-in plugin: User todo
+
+This fork can surface the Hermes **user-todo** dashboard plugin as a native
+"User todo" list. Open **More → User todo** after enabling it under
+**Settings → Plugins** for that connection. The list supports completing,
+reopening, archiving, creating, editing and deleting items, plus search,
+project filtering and paged loading.
+
+- The app only consumes the plugin's dashboard REST API; it does not install or
+  enable the plugin on the server. Enable `user-todo` in the Hermes profile
+  first.
+- The list is discovered through `GET /api/dashboard/plugins`; when the plugin
+  is absent the entry explains why and the app does not keep calling
+  `/api/plugins/user-todo/*`.
+- The switch is per connection and stored on the device. A blank profile keeps
+  the server's current profile; fill the profile only when the dashboard is
+  machine-level and you need a specific one.
+- Requires a dashboard-capable connection (single sign-in or dashboard
+  credentials); the legacy 8642 API-key path does not expose plugin routes.
+
 ## Remote Gateway edition highlights
 
 - One Desktop Gateway JSON-RPC session for text, images, and files.

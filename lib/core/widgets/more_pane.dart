@@ -22,6 +22,8 @@ import '../theme/hermes_theme.dart';
 import 'hermes_components.dart';
 
 import 'package:hermes_android/core/l10n/l10n.dart';
+import '../models/plugin_capability.dart';
+
 /// Whether a More entry can be opened right now, and why not when it cannot.
 enum MoreEntryAvailability {
   /// Usable now.
@@ -49,6 +51,11 @@ class MoreEntry {
   /// so the UI can always tell the user what to fix.
   final String? unavailableReason;
 
+  /// Some capabilities need a repair destination (for example a plugin whose
+  /// local switch is off). They stay visually unavailable but remain tappable
+  /// so the row can open that destination instead of becoming a dead end.
+  final bool allowUnavailableTap;
+
   const MoreEntry({
     required this.id,
     required this.title,
@@ -56,13 +63,15 @@ class MoreEntry {
     required this.icon,
     this.availability = MoreEntryAvailability.available,
     this.unavailableReason,
+    this.allowUnavailableTap = false,
   }) : assert(
          availability != MoreEntryAvailability.unavailable ||
              unavailableReason != null,
          'A disabled entry must explain itself',
        );
 
-  bool get isSelectable => availability == MoreEntryAvailability.available;
+  bool get isSelectable =>
+      availability == MoreEntryAvailability.available || allowUnavailableTap;
 }
 
 /// A titled group of [MoreEntry] rows.
@@ -82,6 +91,7 @@ class MoreSection {
 List<MoreSection> buildMoreSections({
   required bool dashboardReachable,
   required AppLocalizations l10n,
+  PluginCapabilitySnapshot? userTodo,
 }) {
   MoreEntryAvailability dashboardBacked() => dashboardReachable
       ? MoreEntryAvailability.available
@@ -89,6 +99,40 @@ List<MoreSection> buildMoreSections({
   String? dashboardReason() => dashboardReachable
       ? null
       : l10n.needs_a_reachable_hermes_dashboard_check_the_host_port_and;
+
+  MoreEntryAvailability userTodoAvailability() {
+    if (!dashboardReachable) return MoreEntryAvailability.unavailable;
+    if (userTodo == null ||
+        userTodo.status == PluginCapabilityStatus.idle ||
+        userTodo.status == PluginCapabilityStatus.loading ||
+        userTodo.status == PluginCapabilityStatus.available) {
+      return MoreEntryAvailability.available;
+    }
+    return MoreEntryAvailability.unavailable;
+  }
+
+  String? userTodoReason() {
+    if (!dashboardReachable) {
+      return l10n.user_todo_requires_dashboard_login;
+    }
+    switch (userTodo?.reason) {
+      case PluginCapabilityReason.notEnabled:
+        return l10n.user_todo_not_enabled_on_connection;
+      case PluginCapabilityReason.authRequired:
+        return l10n.user_todo_requires_dashboard_login;
+      case PluginCapabilityReason.probeFailed:
+        return l10n.user_todo_probe_failed;
+      case PluginCapabilityReason.none:
+        if (userTodo?.status == PluginCapabilityStatus.disabled) {
+          return l10n.user_todo_disabled_in_settings;
+        }
+        return null;
+      case null:
+        return null;
+    }
+  }
+
+  final todoAvailability = userTodoAvailability();
 
   return [
     MoreSection(
@@ -103,7 +147,8 @@ List<MoreSection> buildMoreSections({
         MoreEntry(
           id: 'archived-quick',
           title: l10n.archived_quick_chats,
-          subtitle: l10n.review_or_promote_quick_chats_past_their_retention_period,
+          subtitle:
+              l10n.review_or_promote_quick_chats_past_their_retention_period,
           icon: Icons.archive_outlined,
         ),
         MoreEntry(
@@ -126,8 +171,8 @@ List<MoreSection> buildMoreSections({
           subtitle: l10n.artifacts_attachments_and_generated_media,
           icon: Icons.image_outlined,
           availability: MoreEntryAvailability.unavailable,
-          unavailableReason:
-              l10n.needs_a_server_authoritative_assets_index_in_the_hermes_gateway,
+          unavailableReason: l10n
+              .needs_a_server_authoritative_assets_index_in_the_hermes_gateway,
         ),
       ],
     ),
@@ -135,13 +180,25 @@ List<MoreSection> buildMoreSections({
       title: l10n.organization,
       entries: [
         MoreEntry(
+          id: 'user-todo',
+          title: l10n.user_todo,
+          subtitle: l10n.user_todo_subtitle,
+          icon: Icons.checklist_rtl,
+          availability: todoAvailability,
+          allowUnavailableTap: true,
+          unavailableReason:
+              todoAvailability == MoreEntryAvailability.unavailable
+              ? userTodoReason()
+              : null,
+        ),
+        MoreEntry(
           id: 'pin-batch-undo',
           title: l10n.pin_batch_and_undo,
           subtitle: l10n.cross_device_ordering_and_reversible_bulk_organization,
           icon: Icons.push_pin_outlined,
           availability: MoreEntryAvailability.unavailable,
-          unavailableReason:
-              l10n.needs_durable_pin_ordering_batch_mutation_and_undo_contracts_in,
+          unavailableReason: l10n
+              .needs_durable_pin_ordering_batch_mutation_and_undo_contracts_in,
         ),
         MoreEntry(
           id: 'ai-filing',
@@ -149,8 +206,8 @@ List<MoreSection> buildMoreSections({
           subtitle: l10n.suggest_projects_and_learn_from_your_corrections,
           icon: Icons.auto_fix_high_outlined,
           availability: MoreEntryAvailability.unavailable,
-          unavailableReason:
-              l10n.needs_a_correction_aware_filing_contract_in_the_hermes_gateway,
+          unavailableReason: l10n
+              .needs_a_correction_aware_filing_contract_in_the_hermes_gateway,
         ),
       ],
     ),

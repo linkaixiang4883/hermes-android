@@ -305,3 +305,13 @@ bool gatewayClientIdentityChanged(
       before.dashboardPassword != after.dashboardPassword ||
       before.gatewayProfile != after.gatewayProfile;
 }
+
+extension SavedConnectionProfileQuery on SavedConnection {
+  /// Only a non-empty profile becomes a query parameter. Blank already means
+  /// "use the dashboard's launch/current profile"; sending `profile=` would
+  /// change that contract.
+  Map<String, String> get profileQuery {
+    final value = gatewayProfile?.trim();
+    return value == null || value.isEmpty ? const {} : {'profile': value};
+  }
+}

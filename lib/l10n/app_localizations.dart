@@ -5157,6 +5157,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This session was reclaimed by the server. Reconnecting…'**
   String get session_reclaimed_notice;
+
+  /// No description provided for @user_todo.
+  ///
+  /// In en, this message translates to:
+  /// **'User todo'**
+  String get user_todo;
+
+  /// No description provided for @user_todo_subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Decisions and actions recorded for you'**
+  String get user_todo_subtitle;
+
+  /// No description provided for @user_todo_settings_subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the user-todo plugin for this connection'**
+  String get user_todo_settings_subtitle;
+
+  /// No description provided for @user_todo_disabled_in_settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turned off in Settings'**
+  String get user_todo_disabled_in_settings;
+
+  /// No description provided for @user_todo_not_enabled_on_connection.
+  ///
+  /// In en, this message translates to:
+  /// **'The user-todo plugin is not enabled on this connection'**
+  String get user_todo_not_enabled_on_connection;
+
+  /// No description provided for @user_todo_requires_dashboard_login.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the Hermes dashboard to use user-todo'**
+  String get user_todo_requires_dashboard_login;
+
+  /// No description provided for @user_todo_probe_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check the user-todo plugin. Tap to retry.'**
+  String get user_todo_probe_failed;
+
+  /// No description provided for @user_todo_profile_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the profile blank to use the server\'s current profile'**
+  String get user_todo_profile_hint;
+
+  /// No description provided for @user_todo_detected.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected (v{version})'**
+  String user_todo_detected(String version);
+
+  /// No description provided for @user_todo_not_detected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not detected on this connection'**
+  String get user_todo_not_detected;
+
+  /// No description provided for @user_todo_recheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get user_todo_recheck;
+
+  /// No description provided for @user_todo_load_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your todo list.'**
+  String get user_todo_load_failed;
+
+  /// No description provided for @user_todo_empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No items'**
+  String get user_todo_empty;
+
+  /// No description provided for @user_todo_completed.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get user_todo_completed;
+
+  /// No description provided for @user_todo_reopened.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopened'**
+  String get user_todo_reopened;
+
+  /// No description provided for @user_todo_archived.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get user_todo_archived;
+
+  /// No description provided for @user_todo_remaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more'**
+  String user_todo_remaining(int count);
+
+  /// No description provided for @user_todo_status_open.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get user_todo_status_open;
+
+  /// No description provided for @user_todo_status_done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get user_todo_status_done;
+
+  /// No description provided for @user_todo_status_archived.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get user_todo_status_archived;
+
+  /// No description provided for @user_todo_priority_low.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get user_todo_priority_low;
+
+  /// No description provided for @user_todo_priority_normal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get user_todo_priority_normal;
+
+  /// No description provided for @user_todo_priority_high.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get user_todo_priority_high;
+
+  /// No description provided for @user_todo_kind_action.
+  ///
+  /// In en, this message translates to:
+  /// **'Action'**
+  String get user_todo_kind_action;
+
+  /// No description provided for @user_todo_kind_decision.
+  ///
+  /// In en, this message translates to:
+  /// **'Decision'**
+  String get user_todo_kind_decision;
+
+  /// No description provided for @plugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugins'**
+  String get plugins;
+
+  /// No description provided for @user_todo_search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search todos'**
+  String get user_todo_search;
+
+  /// No description provided for @user_todo_all_projects.
+  ///
+  /// In en, this message translates to:
+  /// **'All projects'**
+  String get user_todo_all_projects;
+
+  /// No description provided for @user_todo_create.
+  ///
+  /// In en, this message translates to:
+  /// **'New todo'**
+  String get user_todo_create;
+
+  /// No description provided for @user_todo_edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit todo'**
+  String get user_todo_edit;
+
+  /// No description provided for @user_todo_delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get user_todo_delete;
+
+  /// No description provided for @user_todo_delete_confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this todo permanently?'**
+  String get user_todo_delete_confirm;
+
+  /// No description provided for @user_todo_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get user_todo_title;
+
+  /// No description provided for @user_todo_detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Detail'**
+  String get user_todo_detail;
+
+  /// No description provided for @user_todo_priority.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get user_todo_priority;
+
+  /// No description provided for @user_todo_kind.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get user_todo_kind;
+
+  /// No description provided for @user_todo_due.
+  ///
+  /// In en, this message translates to:
+  /// **'Due date'**
+  String get user_todo_due;
+
+  /// No description provided for @user_todo_project.
+  ///
+  /// In en, this message translates to:
+  /// **'Project'**
+  String get user_todo_project;
+
+  /// No description provided for @user_todo_clear_due.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear due date'**
+  String get user_todo_clear_due;
+
+  /// No description provided for @user_todo_save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get user_todo_save;
+
+  /// No description provided for @user_todo_cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get user_todo_cancel;
+
+  /// No description provided for @user_todo_load_more.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get user_todo_load_more;
+
+  /// No description provided for @user_todo_required_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Title is required'**
+  String get user_todo_required_title;
+
+  /// No description provided for @user_todo_no_project.
+  ///
+  /// In en, this message translates to:
+  /// **'No project'**
+  String get user_todo_no_project;
+
+  /// No description provided for @user_todo_saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get user_todo_saved;
+
+  /// No description provided for @user_todo_created.
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get user_todo_created;
+
+  /// No description provided for @user_todo_save_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the todo.'**
+  String get user_todo_save_failed;
+
+  /// No description provided for @user_todo_delete_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the todo.'**
+  String get user_todo_delete_failed;
+
+  /// No description provided for @user_todo_action_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The action failed.'**
+  String get user_todo_action_failed;
+
+  /// No description provided for @user_todo_item_missing.
+  ///
+  /// In en, this message translates to:
+  /// **'This todo no longer exists. Refresh the list.'**
+  String get user_todo_item_missing;
+
+  /// No description provided for @user_todo_checking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get user_todo_checking;
+
+  /// No description provided for @user_todo_toggle_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the plugin setting.'**
+  String get user_todo_toggle_failed;
+
+  /// No description provided for @user_todo_mark_complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark complete'**
+  String get user_todo_mark_complete;
+
+  /// No description provided for @user_todo_reopen_action.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen'**
+  String get user_todo_reopen_action;
+
+  /// No description provided for @user_todo_archive_action.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get user_todo_archive_action;
+
+  /// No description provided for @user_todo_view.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get user_todo_view;
 }
 
 class _AppLocalizationsDelegate

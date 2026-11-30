@@ -41,6 +41,13 @@ Future<void> _pumpSettings(
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -53,8 +60,7 @@ void main() {
     expect(find.text('Check for updates'), findsOneWidget);
     expect(find.text('Check for updates on launch'), findsOneWidget);
 
-    await tester.tap(find.text('Check for updates on launch'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Check for updates on launch'));
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(AppUpdateService.checkOnLaunchKey), isTrue);
@@ -74,8 +80,7 @@ void main() {
       installedVersionLoader: () async => '2.1.19',
     );
 
-    await tester.tap(find.text('Check for updates'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Check for updates'));
 
     expect(find.text('Update available'), findsOneWidget);
     expect(find.text('Hermes Android v2.1.20'), findsOneWidget);
@@ -98,8 +103,7 @@ void main() {
       installedVersionLoader: () async => '2.1.19',
     );
 
-    await tester.tap(find.text('Check for updates'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Check for updates'));
 
     expect(find.text('You’re on the latest version.'), findsOneWidget);
     expect(find.text('Update available'), findsNothing);
@@ -115,8 +119,7 @@ void main() {
       installedVersionLoader: () async => '2.1.19',
     );
 
-    await tester.tap(find.text('Check for updates'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Check for updates'));
 
     expect(find.text('Couldn’t check for updates.'), findsOneWidget);
   });

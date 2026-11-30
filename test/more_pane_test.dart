@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/theme/hermes_theme.dart';
+import 'package:hermes_android/core/models/plugin_capability.dart';
 import 'package:hermes_android/core/widgets/more_pane.dart';
 import 'support/l10n_test_utils.dart';
 import 'package:hermes_android/l10n/app_localizations.dart';
-
 
 Future<void> _pumpPane(
   WidgetTester tester, {
@@ -81,7 +81,10 @@ void main() {
     });
 
     test('every section has a title and at least one entry', () {
-      for (final section in buildMoreSections(dashboardReachable: true, l10n: l10n)) {
+      for (final section in buildMoreSections(
+        dashboardReachable: true,
+        l10n: l10n,
+      )) {
         expect(section.title, isNotEmpty);
         expect(section.entries, isNotEmpty);
       }
@@ -89,7 +92,10 @@ void main() {
 
     test('dashboard-backed entries are available when the dashboard is', () {
       final entries = {
-        for (final section in buildMoreSections(dashboardReachable: true, l10n: l10n))
+        for (final section in buildMoreSections(
+          dashboardReachable: true,
+          l10n: l10n,
+        ))
           for (final entry in section.entries) entry.id: entry,
       };
 
@@ -104,7 +110,10 @@ void main() {
 
     test('a missing dashboard disables its entries with a reason', () {
       final entries = {
-        for (final section in buildMoreSections(dashboardReachable: false, l10n: l10n))
+        for (final section in buildMoreSections(
+          dashboardReachable: false,
+          l10n: l10n,
+        ))
           for (final entry in section.entries) entry.id: entry,
       };
 
@@ -126,7 +135,10 @@ void main() {
 
     test('local settings stay reachable without a dashboard', () {
       final entries = {
-        for (final section in buildMoreSections(dashboardReachable: false, l10n: l10n))
+        for (final section in buildMoreSections(
+          dashboardReachable: false,
+          l10n: l10n,
+        ))
           for (final entry in section.entries) entry.id: entry,
       };
 
@@ -138,7 +150,10 @@ void main() {
 
     test('contract-gated organization stays visible with exact reasons', () {
       final entries = {
-        for (final section in buildMoreSections(dashboardReachable: true, l10n: l10n))
+        for (final section in buildMoreSections(
+          dashboardReachable: true,
+          l10n: l10n,
+        ))
           for (final entry in section.entries) entry.id: entry,
       };
 
@@ -152,7 +167,10 @@ void main() {
       'native Smart Views are available and only contract gaps are disabled',
       () {
         final entries = {
-          for (final section in buildMoreSections(dashboardReachable: true, l10n: l10n))
+          for (final section in buildMoreSections(
+            dashboardReachable: true,
+            l10n: l10n,
+          ))
             for (final entry in section.entries) entry.id: entry,
         };
 
@@ -165,21 +183,77 @@ void main() {
 
     test('Files follows the dashboard it depends on', () {
       final entries = {
-        for (final section in buildMoreSections(dashboardReachable: false, l10n: l10n))
+        for (final section in buildMoreSections(
+          dashboardReachable: false,
+          l10n: l10n,
+        ))
           for (final entry in section.entries) entry.id: entry,
       };
 
       expect(entries['files']!.availability, MoreEntryAvailability.unavailable);
       expect(entries['files']!.unavailableReason, isNotNull);
     });
+
+    test('user-todo follows its capability snapshot', () {
+      MoreEntry entry(
+        PluginCapabilitySnapshot? snapshot, {
+        bool dashboard = true,
+      }) {
+        return buildMoreSections(
+              dashboardReachable: dashboard,
+              l10n: l10n,
+              userTodo: snapshot,
+            )
+            .expand((section) => section.entries)
+            .firstWhere((candidate) => candidate.id == 'user-todo');
+      }
+
+      final available = entry(
+        const PluginCapabilitySnapshot(
+          status: PluginCapabilityStatus.available,
+          version: '0.3.1',
+        ),
+      );
+      expect(available.availability, MoreEntryAvailability.available);
+
+      final disabled = entry(
+        const PluginCapabilitySnapshot(status: PluginCapabilityStatus.disabled),
+      );
+      expect(disabled.availability, MoreEntryAvailability.unavailable);
+      expect(disabled.unavailableReason, l10n.user_todo_disabled_in_settings);
+      expect(disabled.isSelectable, isTrue);
+
+      final notEnabled = entry(
+        const PluginCapabilitySnapshot(
+          status: PluginCapabilityStatus.unavailable,
+          reason: PluginCapabilityReason.notEnabled,
+        ),
+      );
+      expect(
+        notEnabled.unavailableReason,
+        l10n.user_todo_not_enabled_on_connection,
+      );
+
+      final probeFailed = entry(
+        const PluginCapabilitySnapshot(
+          status: PluginCapabilityStatus.unavailable,
+          reason: PluginCapabilityReason.probeFailed,
+        ),
+      );
+      expect(probeFailed.unavailableReason, l10n.user_todo_probe_failed);
+
+      final noDashboard = entry(null, dashboard: false);
+      expect(noDashboard.availability, MoreEntryAvailability.unavailable);
+      expect(
+        noDashboard.unavailableReason,
+        l10n.user_todo_requires_dashboard_login,
+      );
+    });
   });
 
   group('MorePane', () {
     List<MoreSection> sections({bool dashboardReachable = true}) =>
-        buildMoreSections(
-          dashboardReachable: dashboardReachable,
-          l10n: l10n,
-        );
+        buildMoreSections(dashboardReachable: dashboardReachable, l10n: l10n);
 
     testWidgets('renders every section title and entry', (tester) async {
       final built = sections();

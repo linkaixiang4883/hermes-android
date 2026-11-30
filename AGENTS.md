@@ -9,7 +9,7 @@
 - 传输：**desktop 连接只走 9119 `hermes dashboard`**（legacy `/api/ws` + 同源 REST）；8642 `api_server` 只保留给 legacy API-key 连接。
 - 当前版本：`3.2.8+3008`；arm64 有效 versionCode `30082`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
 - 0.23.2 兼容批次已落地：REST mutation fence、生命周期事件、Projects 缓存与列表刷新修复；当前门禁见 §9。
-- 当前批次：0.23.2 兼容（REST mutation fence、生命周期事件、Projects 刷新）+ 3.2.8 移植（#271 胶囊/快捷条/折叠屏、聊天历史 200 行 + offset 回填）；提交与发布记录见 `CHANGELOG.md`。
+- 当前批次：0.23.2 兼容（REST mutation fence、生命周期事件、Projects 刷新）+ 3.2.8 移植（#271 胶囊/快捷条/折叠屏、聊天历史 200 行 + offset 回填）+ 内置 user-todo 插件（能力探测/每连接开关/CRUD/搜索/过滤/翻页）+ Live Work 完成子智能体清理；提交与发布记录见 `CHANGELOG.md`。
 
 ## 2. 快速命令
 
@@ -129,6 +129,15 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 - 系统提示词每会话只构建一次：move 后新项目文档要等下次压缩或运行时重建才加载，UI 用 `projectMoveContextPending` 说明。
 - `projects.assign_session` 从未被官方实现，已从 App 全链路删除；不要带回来。
 
+### 5.5 内置插件（user-todo）
+
+- `user-todo` 是 dashboard 插件，不是 8642 API-server 功能；能力清单用 `GET /api/dashboard/plugins?profile=...`（公开、裸数组），数据走 `/api/plugins/user-todo/*`（dashboard 登录）。
+- App 侧 `PluginCapabilityStore` 只做一次探测（缓存 5 分钟，不轮询）；`PluginPreferences` 按连接存本地开关；未启用/未装插件时只显示 unavailable，不请求插件 API。
+- profile 选填：空值不拼 `profile`，由服务端用启动/当前 profile；非空才透传。不要改成必填，也不要空值强制 `default`。
+- 共享 `GatewayClientRegistry` 的 `.dashboard`；不要每屏新建 `DashboardClient`（会重复密码登录）。插件页用 `UserTodoClient`，写操作 404/401 按 `DashboardHttpException` 降级。
+- 插件 API 的 counts 是平铺、projects/action 有 envelope；解析在 `lib/core/models/user_todo.dart` + `services/user_todo_client.dart`。
+- user-todo 页面已含新建/编辑/删除、搜索 `q`、项目过滤、offset 翻页；`UserTodoClient.create/update` 的 PATCH 不含 `project`（服务端 ItemPatch 无此字段），due_at 清空用 `clearDue`。
+
 ## 6. 关键不变量（改传输/聊天前必读）
 
 1. **重连必须复用同一 `WsClient`**：`rotateTicket` 换单次票；重连/掉线路径绝不 `close()`——close 会清水位/replay 代际。
@@ -157,7 +166,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 | 聊天密度 | `chat_density_preference` + `MessageBubble.density` + 列表 padding；compact 不动 live-follow/内容/MEDIA/长按 |
 | 图片附件 | `attach_bytes` 只是暂存，必须 `prompt.submit.attachments:[{path,mime}]` 才进模型；旧网关 -32601 才回退 `file.attach` |
 | Slash 命令 | `commands.catalog` + `slash.exec`；`mobileBlockedSlashCommands` 一处过滤 UI 与执行；`/compress` 是首个手机端 slash |
-| Live Work | `subagent.list`/`process.list`/`subagent.roster` 只读展示；仅前台/resumed 轮询；断线清空 |
+| Live Work | `subagent.list`/`process.list`/`subagent.roster` 只读展示；仅前台/resumed 轮询；断线清空；子智能体 terminal 即移除，后台进程完成行最多 2 条 |
 | Bot/群组 | `groups.create` 2–6 人且成员带 `member_id`；approve/retry/discard `execution_generation` 必 int；stop/disband 每次新 `cancel_id`；context 只读 |
 
 V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）、设置页 Appearance 置顶、Quiet transcript、Crons Upcoming/History、模型选择器搜索、fallback chains、IME viewport。不要整体重写 `chat_screen` 去“补 UI”；先做哈希/行为审计。
@@ -174,7 +183,7 @@ V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）�
 
 ## 9. 测试与 QA
 
-- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1905**。
+- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1947**。
 - `test_driver` QA：必须 `--target=test_driver/app.dart`；先 `mcp__dart__dtd` 连接，再 `flutter_driver_command get_health` 确认 `{status:ok}`。
 - 选择器先 `widget_inspector get_widget_tree summaryOnly:true`，用真实 key/语义；`set_semantics true`，必要时 `set_frame_sync false`。
 - 本 App 有常驻 timer/流式帧，driver `tap` 常 10s 超时；fallback `adb shell input tap`。driver 继续用于 tree/health/hot reload/runtime errors。
