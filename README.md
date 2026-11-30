@@ -1,4 +1,4 @@
-# Hermes Android — v3.3.0 (community fork)
+# Hermes Android — v3.3.1 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
@@ -57,8 +57,8 @@ canonical project for new features.
 
 ## Current release
 
-- Version: **3.3.0** (build 3009), the first fork-owned version after the
-  upstream-aligned `3.2.8`; upstream snapshot remains `v3.2.8` (`aec3041`).
+- Version: **3.3.1** (build 3010), a patch release on the fork-owned 3.3 line;
+  upstream snapshot remains `v3.2.8` (`aec3041`).
 - Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
 - Recommended APK for modern phones: ARM64 build from this fork's
   [Releases](https://github.com/linkaixiang4883/hermes-android/releases) page.
@@ -755,7 +755,7 @@ cp build/app/outputs/flutter-apk/app-*-release.apk release-apks/
 block in `android/app/build.gradle.kts` derives per-ABI codes as
 `base * 10 + ABI code` (armeabi-v7a = 1, arm64-v8a = 2, x86_64 = 3), so the
 codes stay ordered armeabi-v7a < arm64-v8a < x86_64 as fdroiddata requires.
-For v3.3.0, base `3009` therefore produces codes `30091`/`30092`/`30093`.
+For v3.3.1, base `3010` therefore produces codes `30101`/`30102`/`30103`.
 CI reads the completed arm64 APK with `aapt` and fails if that relationship
 drifts. Release-floor checks continue to apply to the base value and must not
 be weakened to rely on the ABI code.
@@ -780,7 +780,7 @@ Minimum release flow:
 1. Update `pubspec.yaml` version.
 2. Complete `CODE_QUALITY_CHECKLIST.md` and record any exceptions in the release PR.
 3. Build split release APKs.
-4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.3.0-3009`.
+4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.3.1-3010`.
 5. Create a GitHub Release with all APK assets.
 6. Confirm the repository visibility and release assets on GitHub.
 

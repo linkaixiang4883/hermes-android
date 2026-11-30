@@ -4196,11 +4196,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             text,
             refTexts.join('\n'),
           ].where((part) => part.trim().isNotEmpty).join('\n\n');
-          final imageAttachments = [
-            for (final draft in attachments)
-              if (draft.isImage && draft.remotePath?.isNotEmpty == true)
-                {'path': draft.remotePath!, 'mime': draft.mediaType},
-          ];
+          // Legacy dashboard `prompt.submit` has no `attachments` field. Images
+          // are already staged into the session by `image.attach_bytes` (or
+          // `file.attach` for the fallback), so sending the field again is
+          // rejected by the strict server contract as an unknown input.
           _clearComposerForSend();
           _scrollCoordinator.beginStreaming(isNearEnd: _isNearEnd());
           setState(() {
@@ -4254,7 +4253,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               await desktopGateway!.submitPrompt(
                 sessionId: widget.session.id,
                 text: prompt,
-                attachments: imageAttachments,
                 onEvent: onEvent,
                 onSent: markPromptSent,
                 workingDirectory: widget.projectWorkingDirectory,

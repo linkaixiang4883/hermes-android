@@ -1584,7 +1584,6 @@ class DesktopGatewayClient implements SlashCommandGateway {
     required String text,
     required StreamCallback onEvent,
     required void Function() onSent,
-    List<Map<String, String>> attachments = const [],
     String? workingDirectory,
   }) async {
     await _callSessionScoped(
@@ -1594,7 +1593,6 @@ class DesktopGatewayClient implements SlashCommandGateway {
         sessionId: gateway.sessionId,
         onEvent: onEvent,
         onSent: onSent,
-        attachments: attachments,
       ),
       // Creation can happen on the FIRST SEND rather than at screen entry
       // (a draft whose ensure was skipped). Without the cwd here the session

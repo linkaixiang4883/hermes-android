@@ -4,6 +4,20 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.1] - 2026-12-01
+
+### Build 3010
+
+- Android versionCode base is `3010` (arm64 effective `30102`); a patch release
+  on the fork-owned 3.3 line.
+
+### Fixes
+
+- Legacy dashboard image attachments no longer send `attachments` on
+  `prompt.submit`; the strict dashboard schema rejects that field with
+  `Extra inputs are not permitted`. Images are staged by `image.attach_bytes`
+  and consumed from the session by the following text-only submit.
+
 ## [3.3.0] - 2026-12-01
 
 ### Build 3009
