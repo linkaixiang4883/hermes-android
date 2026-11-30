@@ -1,4 +1,4 @@
-# Hermes Android — v3.3.1 (community fork)
+# Hermes Android — v3.3.2 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
@@ -7,9 +7,8 @@ Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — ch
 > [linkaixiang4883](https://github.com/linkaixiang4883) from
 > [rusty4444/hermes-android](https://github.com/rusty4444/hermes-android).
 > Upstream created Hermes Android and its documentation; the original authors
-> and contributors keep the credit. Releases, APKs, and issue handling in this
-> repository belong to the fork — please report fork-specific bugs here, not
-> upstream. See [About this fork](#about-this-fork) for what changed.
+> and contributors keep the credit. APKs and issue handling in this repository
+> belong to the fork — please report fork-specific bugs here, not upstream. See [About this fork](#about-this-fork) for what changed.
 
 > **中文说明：** 本仓库是
 > [rusty4444/hermes-android](https://github.com/rusty4444/hermes-android) 的社区分支，
@@ -33,17 +32,17 @@ adds:
 - Compatibility with the Hermes **0.23.2 legacy dashboard**: Desktop Gateway
   JSON-RPC over `/api/ws` on port `9119`, same-origin REST, mutation fences,
   lifecycle events, and Projects cache/list refresh.
-- A **100-row** chat transcript window with offset backfill, and projection of
-  stored `/skill` invocations to the typed command instead of the full skill
-  body.
+- A **100-row** chat transcript window with offset backfill; **3.3.2** adds
+  `include_compacted=true` durable display history, plus projection of stored
+  `/skill` invocations to the typed command instead of the full skill body.
 - Independent Android `versionCode` releases with a fork-owned `versionName`
   after the upstream-aligned `3.2.8`. Upstream is ported feature by feature;
   this fork does not merge the upstream tree wholesale.
 
-Upstream snapshot: `v3.2.8` (`aec3041`). Fork releases and APKs are published
-from this repository's [Releases](https://github.com/linkaixiang4883/hermes-android/releases)
-page. Maintenance is best-effort and may lag upstream; upstream remains the
-canonical project for new features.
+Upstream snapshot: `v3.2.8` (`aec3041`). Fork APKs are built locally under
+`release-apks/` and delivered by the maintainer; this repository does not
+publish GitHub Releases. Maintenance is best-effort and may lag upstream;
+upstream remains the canonical project for new features.
 
 > **Upstream history (v2.0.0):** merges the community Remote Gateway edition contributed by
 > [@CristianGCiocoi](https://github.com/CristianGCiocoi), with review and
@@ -57,15 +56,19 @@ canonical project for new features.
 
 ## Current release
 
-- Version: **3.3.1** (build 3010), a patch release on the fork-owned 3.3 line;
+- Version: **3.3.2** (build 3011), a patch release on the fork-owned 3.3 line;
   upstream snapshot remains `v3.2.8` (`aec3041`).
 - Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
-- Recommended APK for modern phones: ARM64 build from this fork's
-  [Releases](https://github.com/linkaixiang4883/hermes-android/releases) page.
+- Recommended APK for modern phones: ARM64 build from the local release
+  package.
 - **Signing:** the fork's current APKs are signed with the Android **debug**
   certificate (`CN=Android Debug`). Treat them as test builds — they are not
   signed with upstream's production release key. Verify the certificate before
   installing if that distinction matters to you.
+- **Switching from upstream:** upstream `v3.2.8` packages use base `3036`
+  (arm64 `30362`), which is higher than this fork's `3011`/`30112` and is
+  signed with a different key. Uninstall the upstream build before installing
+  a fork APK; an in-place downgrade is rejected by Android.
 - Upstream's own releases remain available from the
   [upstream Releases](https://github.com/rusty4444/hermes-android/releases) page.
 
@@ -432,8 +435,8 @@ Hermes Agent docs: <https://hermes-agent.nousresearch.com/docs>
 
 ### Install the APK
 
-Download the latest APK from this repository's
-[GitHub Releases](https://github.com/linkaixiang4883/hermes-android/releases) page.
+Download the latest APK from the maintainer; fork builds are local release
+packages under `release-apks/`, not GitHub Releases.
 
 For most Android phones, install the ARM64 APK:
 
@@ -755,7 +758,7 @@ cp build/app/outputs/flutter-apk/app-*-release.apk release-apks/
 block in `android/app/build.gradle.kts` derives per-ABI codes as
 `base * 10 + ABI code` (armeabi-v7a = 1, arm64-v8a = 2, x86_64 = 3), so the
 codes stay ordered armeabi-v7a < arm64-v8a < x86_64 as fdroiddata requires.
-For v3.3.1, base `3010` therefore produces codes `30101`/`30102`/`30103`.
+For v3.3.2, base `3011` therefore produces codes `30111`/`30112`/`30113`.
 CI reads the completed arm64 APK with `aapt` and fails if that relationship
 drifts. Release-floor checks continue to apply to the base value and must not
 be weakened to rely on the ABI code.
@@ -780,9 +783,9 @@ Minimum release flow:
 1. Update `pubspec.yaml` version.
 2. Complete `CODE_QUALITY_CHECKLIST.md` and record any exceptions in the release PR.
 3. Build split release APKs.
-4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.3.1-3010`.
-5. Create a GitHub Release with all APK assets.
-6. Confirm the repository visibility and release assets on GitHub.
+4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.2.8-3008` for a later build of `v3.2.8`.
+5. Copy the signed split APKs into `release-apks/` and deliver the ARM64 package.
+6. Do not create a GitHub Release; this fork distributes local release packages only.
 
 ## Troubleshooting
 

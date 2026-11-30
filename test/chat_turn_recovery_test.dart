@@ -372,7 +372,11 @@ void main() {
     await tester.pump();
     submitGate.complete();
     final refreshedUri = await history.refreshedMessagesUri.future;
-    expect(refreshedUri.queryParameters, {'limit': '100', 'order': 'latest'});
+    expect(refreshedUri.queryParameters, {
+      'limit': '100',
+      'order': 'latest',
+      'include_compacted': 'true',
+    });
     await tester.pumpAndSettle();
 
     expect(find.text('Stale transcript row'), findsNothing);

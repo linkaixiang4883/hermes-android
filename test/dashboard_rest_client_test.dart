@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:hermes_android/core/services/connection_manager.dart';
 import 'package:hermes_android/core/services/dashboard_rest_client.dart';
 import 'package:hermes_android/core/services/hermes_rest_client.dart';
+import 'package:hermes_android/core/utils/chat_history_paging.dart';
 
 DashboardRestClient _client(MockClient httpClient, {String? profile = 'sol'}) {
   return DashboardRestClient(
@@ -52,34 +53,88 @@ void main() {
     expect(page.hasMore, isTrue);
   });
 
-  test('reads messages, drops hidden rows and prefers display_content', () async {
+  test('keeps hidden rows for paging and prefers display_content', () async {
+    late Uri seen;
     final client = _client(
-      MockClient((_) async => http.Response(
-        jsonEncode({
-          'messages': [
-            {'role': 'user', 'content': 'hello'},
-            {'role': 'system', 'content': 'scaffold', 'display_kind': 'hidden'},
-            {
-              'role': 'assistant',
-              'content': 'raw storage form',
-              'display_content': 'display form',
-            },
-          ],
-          'pagination': {'limit': 10, 'offset': 0},
-        }),
-        200,
-      )),
+      MockClient((request) async {
+        seen = request.url;
+        return http.Response(
+          jsonEncode({
+            'messages': [
+              {'role': 'user', 'content': 'hello'},
+              {'role': 'system', 'content': 'scaffold', 'display_kind': 'hidden'},
+              {
+                'role': 'assistant',
+                'content': 'raw storage form',
+                'display_content': 'display form',
+              },
+            ],
+            'pagination': {'limit': 10, 'offset': 0},
+          }),
+          200,
+        );
+      }),
     );
 
-    final messages = await client.getMessages('s1', limit: 10, latest: true);
+    final messages = await client.getMessages(
+      's1',
+      limit: 10,
+      latest: true,
+      includeCompacted: true,
+    );
 
-    expect(messages, hasLength(2));
+    expect(seen.queryParameters['include_compacted'], 'true');
+    expect(messages, hasLength(3));
     expect(messages.last['content'], 'display form');
     expect(messages.last['raw_content'], 'raw storage form');
     expect(
       messages.any((message) => message['display_kind'] == 'hidden'),
-      isFalse,
+      isTrue,
     );
+  });
+
+  test('a full dashboard page with a hidden row still advances the offset', () async {
+    final offsets = <int>[];
+    final client = _client(
+      MockClient((request) async {
+        final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+        offsets.add(offset);
+        final rows = offset == 0
+            ? <Map<String, dynamic>>[
+                {'id': 1, 'role': 'assistant', 'content': 'tail'},
+                for (var i = 2; i <= 100; i++)
+                  {
+                    'role': 'system',
+                    'content': 'compaction scaffold',
+                    'display_kind': 'hidden',
+                  },
+              ]
+            : <Map<String, dynamic>>[
+                {'id': 200, 'role': 'user', 'content': 'prompt'},
+                {'id': 201, 'role': 'assistant', 'content': 'answer'},
+              ];
+        return http.Response(
+          jsonEncode({
+            'messages': rows,
+            'pagination': {'limit': 100, 'offset': offset},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) => client.getMessages(
+        's1',
+        limit: 100,
+        offset: offset,
+        latest: true,
+        includeCompacted: true,
+      ),
+    );
+
+    expect(offsets, [0, 100]);
+    expect(merged, hasLength(102));
   });
 
   test('reads the bare dashboard session object', () async {

@@ -245,6 +245,7 @@ class DashboardRestClient implements HermesRestClient {
     int? limit,
     int offset = 0,
     bool latest = false,
+    bool includeCompacted = false,
     String? profile,
   }) async {
     final data = await _dashboard.apiGet(
@@ -253,13 +254,14 @@ class DashboardRestClient implements HermesRestClient {
         'limit': ?limit?.toString(),
         if (offset != 0) 'offset': '$offset',
         if (latest) 'order': 'latest',
+        if (includeCompacted) 'include_compacted': 'true',
         ..._scope(_profile(profile)),
       },
     );
     final rows = data['messages'];
     return <Map<String, dynamic>>[
       for (final raw in (rows is List ? rows : const <dynamic>[]).whereType<Map>())
-        ?_displayMessage(Map<String, dynamic>.from(raw)),
+        _displayMessage(Map<String, dynamic>.from(raw)),
     ];
   }
 
@@ -269,9 +271,10 @@ class DashboardRestClient implements HermesRestClient {
   /// The dashboard excludes compaction scaffolding via `display_kind=hidden`
   /// and carries a display-only body in `display_content`; the app reads
   /// `content`, so a projection row would otherwise render its raw storage
-  /// form (or a hidden scaffold).
-  Map<String, dynamic>? _displayMessage(Map<String, dynamic> row) {
-    if (row['display_kind'] == 'hidden') return null;
+  /// form (or a hidden scaffold). Hidden rows stay in the paging result so
+  /// `loadRecentChatHistory` can trust a full server page; the bubble
+  /// projection drops them.
+  Map<String, dynamic> _displayMessage(Map<String, dynamic> row) {
     final display = row['display_content'];
     if (display is String && display.isNotEmpty) {
       row['raw_content'] = row['content'];

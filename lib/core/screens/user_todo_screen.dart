@@ -34,6 +34,7 @@ class _UserTodoScreenState extends State<UserTodoScreen> {
   String? _project;
   String _query = '';
   int _total = 0;
+  int _nextOffset = 0;
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
@@ -74,7 +75,7 @@ class _UserTodoScreenState extends State<UserTodoScreen> {
   Future<void> _load({required bool reset}) async {
     if (!reset && (_loading || _loadingMore)) return;
     final generation = reset ? ++_generation : _generation;
-    final offset = reset ? 0 : _items.length;
+    final offset = reset ? 0 : _nextOffset;
     setState(() {
       if (reset) {
         _loading = true;
@@ -102,6 +103,7 @@ class _UserTodoScreenState extends State<UserTodoScreen> {
       setState(() {
         _items = next;
         _total = page.total;
+        _nextOffset = offset + page.items.length;
         _loading = false;
         _loadingMore = false;
       });
@@ -128,7 +130,7 @@ class _UserTodoScreenState extends State<UserTodoScreen> {
   }) {
     if (error is DashboardHttpException) {
       if (error.statusCode == 404) {
-        return action == 'load'
+        return action == 'load' || action == 'create'
             ? l10n.user_todo_not_enabled_on_connection
             : l10n.user_todo_item_missing;
       }
@@ -247,8 +249,8 @@ class _UserTodoScreenState extends State<UserTodoScreen> {
             } else {
               await _client.update(
                 item.id,
-                title: draft.title,
-                detail: draft.detail,
+                title: draft.titleChanged ? draft.title : null,
+                detail: draft.detailChanged ? draft.detail : null,
                 priority: draft.priorityChanged ? draft.priority : null,
                 kind: draft.kindChanged ? draft.kind : null,
                 dueAt: draft.dueChanged ? draft.dueAt : null,
@@ -673,6 +675,8 @@ class _TodoDraft {
   final bool priorityChanged;
   final bool kindChanged;
   final bool dueChanged;
+  final bool titleChanged;
+  final bool detailChanged;
 
   const _TodoDraft({
     required this.title,
@@ -684,6 +688,8 @@ class _TodoDraft {
     this.priorityChanged = false,
     this.kindChanged = false,
     this.dueChanged = false,
+    this.titleChanged = false,
+    this.detailChanged = false,
   });
 }
 
@@ -789,6 +795,10 @@ class _TodoEditorDialogState extends State<_TodoEditorDialog> {
         priorityChanged: _priorityChanged,
         kindChanged: _kindChanged,
         dueChanged: _dueChanged,
+        titleChanged: widget.item == null || title != widget.item!.title.trim(),
+        detailChanged:
+            widget.item == null ||
+            _detail.text.trim() != widget.item!.detail.trim(),
       ),
     );
     if (!mounted) return;

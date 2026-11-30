@@ -64,6 +64,7 @@ abstract class HermesRestClient {
     int? limit,
     int offset = 0,
     bool latest = false,
+    bool includeCompacted = false,
     String? profile,
   });
 

@@ -19,6 +19,8 @@ class _FakeClient extends UserTodoClient {
   int deleteCalls = 0;
   String? createdTitle;
   Object? createError;
+  String? lastUpdateTitle;
+  String? lastUpdateDetail;
   String? lastQuery;
   String? lastProject;
   int? lastOffset;
@@ -78,6 +80,8 @@ class _FakeClient extends UserTodoClient {
     bool clearDue = false,
   }) async {
     updateCalls++;
+    lastUpdateTitle = title;
+    lastUpdateDetail = detail;
     return UserTodoItem(
       id: id,
       title: title ?? 'ship it',
@@ -152,6 +156,37 @@ void main() {
 
     final l10n = await loadTestL10n();
     expect(find.text(l10n.user_todo_not_enabled_on_connection), findsOneWidget);
+  });
+
+  testWidgets('maps a create 404 to plugin unavailable, not item missing', (
+    tester,
+  ) async {
+    final fake = _FakeClient(
+      result: const UserTodoPage(items: [], counts: UserTodoCounts(), total: 0),
+    )..createError = const DashboardHttpException(404);
+    await tester.pumpWidget(
+      testAppWithL10n(
+        UserTodoScreen(
+          connection: connection,
+          dashboard: DashboardClient(host: 'test', port: 9119),
+          client: fake,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('user-todo-create')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('user-todo-title-field')),
+      'new item',
+    );
+    await tester.tap(find.byKey(const Key('user-todo-save')));
+    await tester.pumpAndSettle();
+
+    final l10n = await loadTestL10n();
+    expect(find.text(l10n.user_todo_not_enabled_on_connection), findsOneWidget);
+    expect(find.text(l10n.user_todo_item_missing), findsNothing);
   });
 
   testWidgets('shows an empty state without throwing', (tester) async {
@@ -292,6 +327,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.updateCalls, 1);
+    expect(fake.lastUpdateTitle, isNull);
+    expect(fake.lastUpdateDetail, isNull);
   });
 
   testWidgets('project filter sends the selected project', (tester) async {
@@ -410,10 +447,13 @@ void main() {
     )..projectsResult = const ['hermes-android'];
     await tester.pumpWidget(
       testAppWithL10n(
-        UserTodoScreen(
-          connection: connection,
-          dashboard: DashboardClient(host: 'test', port: 9119),
-          client: fake,
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: UserTodoScreen(
+            connection: connection,
+            dashboard: DashboardClient(host: 'test', port: 9119),
+            client: fake,
+          ),
         ),
       ),
     );

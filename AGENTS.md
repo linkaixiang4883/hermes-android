@@ -1,13 +1,13 @@
 # hermes-android 维护手册（AGENTS.md）
 
-本仓库是 Hermes Android 客户端的 fork，维护中文体验增强与上游未覆盖的修复。当前发布线 **V3**（`3.3.1+3010`），开发分支 **V3-dev**；协议基线 **Hermes 0.23.2 legacy dashboard**。本文件只记录当前可执行的规则、命令、不变量和坑；发布历史见 `CHANGELOG.md`，机制细节见项目技能。
+本仓库是 Hermes Android 客户端的 fork，维护中文体验增强与上游未覆盖的修复。当前发布线 **V3**（`3.3.2+3011`），开发分支 **V3-dev**；协议基线 **Hermes 0.23.2 legacy dashboard**。本文件只记录当前可执行的规则、命令、不变量和坑；发布历史见 `CHANGELOG.md`，机制细节见项目技能。
 
 ## 1. 项目概览
 
 - Flutter Android 客户端：通过一个 Desktop Gateway JSON-RPC 连接完成文本、图片、文件、审批、clarify、通知与会话恢复。
 - 技术栈：Flutter 3.44 / Dart `^3.12`、Riverpod、go_router、`web_socket_channel`、`flutter_localizations`。
 - 传输：**desktop 连接只走 9119 `hermes dashboard`**（legacy `/api/ws` + 同源 REST）；8642 `api_server` 只保留给 legacy API-key 连接。
-- 当前版本：`3.3.1+3010`；arm64 有效 versionCode `30102`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
+- 当前版本：`3.3.2+3011`；arm64 有效 versionCode `30112`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
 - 0.23.2 兼容批次已落地：REST mutation fence、生命周期事件、Projects 缓存与列表刷新修复；当前门禁见 §9。
 - 当前批次：0.23.2 兼容（REST mutation fence、生命周期事件、Projects 刷新）+ 3.2.8 移植（#271 胶囊/快捷条/折叠屏、聊天历史 100 行 + offset 回填）+ 内置 user-todo 插件（能力探测/每连接开关/CRUD/搜索/过滤/翻页）+ Live Work 完成子智能体清理；提交与发布记录见 `CHANGELOG.md`。
 
@@ -67,7 +67,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 |---|---|---|
 | `main` | 上游镜像 | 只允许快进：`git switch main && git merge --ff-only upstream/main`；禁止手改、禁止在 main 开发 |
 | `V2` | 2.x 稳定线（2.1.33） | 冻结；不加新功能，未经用户许可不得改写 |
-| `V3` | fork 3.x 发布线（当前 3.3.1） | 只接受 V3-dev 的 squash；历史线性；**只有这里的发布合入可改版本号** |
+| `V3` | fork 3.x 发布线（当前 3.3.2） | 只接受 V3-dev 的 squash；历史线性；**只有这里的发布合入可改版本号** |
 | `V3-dev` | 3.x 开发分支 | 日常提交，WIP 不限；**永不推远端**；**不得改版本号** |
 
 一次功能的标准动作：
@@ -80,12 +80,15 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 版本规则（防爆炸）：
 
 - **只有 `V3-dev → V3` 的发布合入可以修改版本号**。`V3-dev` 上的功能、文档、WIP 提交一律不得改 `pubspec.yaml` 的 `version`、两个 workflow 的 `REQUIRED_BASE_VERSION_CODE`、`test/release_identity_test.dart`，也不得改 README/CHANGELOG 的当前版本号。
-- 每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3010`；arm64 = base×10+2 = `30102`），且只在发布合入时 `+1`；不发版就完全不动版本号。
+- 每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3011`；arm64 = base×10+2 = `30112`），且只在发布合入时 `+1`；不发版就完全不动版本号。
 - `3.2.8` 是最后一个与上游对齐的 `versionName`；之后 V3 的 `versionName` 由 fork 自主决定，但同样只能在发布合入时修改，不能在 `V3-dev` 提前写。
 - 改版本号必须同步 `pubspec.yaml`、`.github/workflows/release.yml`、`.github/workflows/pr-quality.yml`、`test/release_identity_test.dart`、README/CHANGELOG；不要只改一处。
 - 版本号爆炸的典型来源：每个功能/提交都 bump、反复 squash 重写时重复 bump、跟着上游 tag 改 `versionName`；全部禁止。
-- 版本 tag 只在**发布**合入 V3 后打（当前 `v3.3.1` = build 3010；历史 `v3.3.0` = build 3009，`v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
-- CI：`.github/workflows/pr-quality.yml` 跑 analyze/test + versionCode 门禁；`release.yml` 仅 `workflow_dispatch`，无 signing block 直接失败。PR 只对 `main`，`V3-dev` 不推远端。
+- **发布只交付本地 `release-apks/` APK，不创建 GitHub Release**；`release.yml` 仅做构建/验证/artifact 上传。
+- 发布 APK 只能从 `V3` 的发布提交构建：构建前确认 `git status` 干净、`HEAD == tag`；`V3-dev` 的构建只用于本地验证，不能分发（否则会出现同 versionName 但含未发布代码的包）。
+- 从上游包切到 fork 时注意：上游 `v3.2.8` 是 base `3036` / arm64 `30362`，高于 fork 的 `3010`/`30102`，且签名不同；必须先卸载上游包再安装 fork APK。
+- 版本 tag 只在**发布**合入 V3 后打（当前 `v3.3.2` = build 3011；历史 `v3.3.1` = build 3010，`v3.3.0` = build 3009，`v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
+- CI：`.github/workflows/pr-quality.yml` 跑 analyze/test + versionCode 门禁（`main` 只校验升级 floor，`V3`/`V3-dev` 校验 base）；`release.yml` 仅 `workflow_dispatch`，有 keystore 才产签名包，无 keystore 产 debug 验证包（tag ref 才拒绝）。PR 只对 `main`/`V3`，`V3-dev` 不推远端。
 - 上游策略：**v2.1.20+ 不整条 merge 上游**；`main` 只做对照镜像，按特性移植。发布历史写入 `CHANGELOG.md`。
 - 根 `.gitattributes` 统一 LF（`* text=auto eol=lf`；二进制单独 `binary`；`*.bat/*.cmd/*.ps1` 强制 CRLF）。改换行策略前先看 `git ls-files --eol`。
 
@@ -103,8 +106,8 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 
 - `/api/sessions` 返回 `{sessions,total,limit,offset,storage}`；必须带 `order=recent`、`limit<=100`、`profile`。`storage` 非空要抛 typed error，不能渲染空列表。
 - 详情是裸对象；`pinned`/`archived` 是 SQLite int `0/1`，`DashboardRestClient.getSession`/`Session.fromJson` 已归一 bool；读回和本地 pin 迁移不要直接拿原始 JSON 与 Dart bool 比较。
-- messages 是 `{messages,pagination}`；过滤 `display_kind=hidden`，用 `display_content` 作显示正文。
-- Chat 首绘只取最新 **100** 行（`chatHistoryPageSize`）；若该页没有 user 或 prose 不足 8 条，按 `offset=已取行数` 回填更老页（最多 8 页 / 800 行）；按 message id 去重升序合并，回填页只前置，不插入 live 尾部。
+- messages 是 `{messages,pagination}`；`display_kind=hidden` 行不得在 REST 层丢弃（页长用于 offset 回填），由 `buildChatDisplayItems` 在气泡投影时丢弃；用 `display_content` 作显示正文。
+- Chat 首绘只取最新 **100** 行（`chatHistoryPageSize`，`getMessages` 带 `include_compacted=true` 读 DISPLAY 视图）；若该页没有 user 或 prose 不足 8 条，按 `offset=已取原始行数` 回填更老页（最多 8 页 / 800 行）；按 message id 去重升序合并，回填页只前置，不插入 live 尾部。
 - 用户消息的 `/skill` 或 skill-bundle scaffold 在 `chat_display_items` 里投影为 `/<label> <instruction>`（`lib/core/utils/skill_scaffold.dart`），气泡渲染闪电 chip + 指令；不要显示技能正文（desktop 同款 `skillInvocationText`）。
 - PATCH body 带 `request_id` + `expected_revision` + `profile`；DELETE query 带三者 + `expected_generation`。旧网关没有 `mutation-snapshot` 时走无 fence 兼容。
 - PATCH 200 是 `{ok,session_id,revision,execution_generation,operation,pinned|archived}`，没有 `session`/`id` 包装。
@@ -140,6 +143,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 - 共享 `GatewayClientRegistry` 的 `.dashboard`；不要每屏新建 `DashboardClient`（会重复密码登录）。插件页用 `UserTodoClient`，写操作 404/401 按 `DashboardHttpException` 降级。
 - 插件 API 的 counts 是平铺、projects/action 有 envelope；解析在 `lib/core/models/user_todo.dart` + `services/user_todo_client.dart`。
 - user-todo 页面已含新建/编辑/删除、搜索 `q`、项目过滤、offset 翻页；`UserTodoClient.create/update` 的 PATCH 不含 `project`（服务端 ItemPatch 无此字段），due_at 清空用 `clearDue`。
+- user-todo 写路径细节：编辑只发送实际改动的 title/detail；due_at 用本地午夜 epoch 秒（避免服务器时区偏一天）；create 的 404 映射「插件未启用」；More 在 idle/loading 先刷新、不跳 Settings；Dashboard 登录失败抛 typed 401。
 
 ## 6. 关键不变量（改传输/聊天前必读）
 
@@ -169,7 +173,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 | 聊天密度 | `chat_density_preference` + `MessageBubble.density` + 列表 padding；compact 不动 live-follow/内容/MEDIA/长按 |
 | 图片附件 | **legacy dashboard**：`image.attach_bytes` 把图片放进会话 `attached_images`，随后 `prompt.submit` 只发文本、**不能带 `attachments`**（严格 schema 会报 Extra inputs）；只有 canonical/turn-recovery `prompt.submit@2` 才带 manifest；`image.attach_bytes` -32601 才回退 `file.attach` |
 | Slash 命令 | `commands.catalog` + `slash.exec`；`mobileBlockedSlashCommands` 一处过滤 UI 与执行；`/compress` 是首个手机端 slash |
-| Live Work | `subagent.list`/`process.list`/`subagent.roster` 只读展示；仅前台/resumed 轮询；断线清空；子智能体 terminal 即移除，后台进程完成行最多 2 条 |
+| Live Work | `subagent.list`/`process.list`/`subagent.roster` 只读展示；仅前台/resumed 轮询；断线清空；子智能体 terminal 即移除；后台进程完成行 30s TTL、最多 2 条（最新优先） |
 | Bot/群组 | `groups.create` 2–6 人且成员带 `member_id`；approve/retry/discard `execution_generation` 必 int；stop/disband 每次新 `cancel_id`；context 只读 |
 
 V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）、设置页 Appearance 置顶、Quiet transcript、Crons Upcoming/History、模型选择器搜索、fallback chains、IME viewport。不要整体重写 `chat_screen` 去“补 UI”；先做哈希/行为审计。
@@ -186,7 +190,7 @@ V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）�
 
 ## 9. 测试与 QA
 
-- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1947**。
+- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1955**。
 - `test_driver` QA：必须 `--target=test_driver/app.dart`；先 `mcp__dart__dtd` 连接，再 `flutter_driver_command get_health` 确认 `{status:ok}`。
 - 选择器先 `widget_inspector get_widget_tree summaryOnly:true`，用真实 key/语义；`set_semantics true`，必要时 `set_frame_sync false`。
 - 本 App 有常驻 timer/流式帧，driver `tap` 常 10s 超时；fallback `adb shell input tap`。driver 继续用于 tree/health/hot reload/runtime errors。

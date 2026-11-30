@@ -801,6 +801,7 @@ class ApiClient implements HermesRestClient {
     int? limit,
     int offset = 0,
     bool latest = false,
+    bool includeCompacted = false,
     String? profile,
   }) async {
     if (limit != null && limit < 0) {
@@ -813,6 +814,7 @@ class ApiClient implements HermesRestClient {
       if (limit != null) 'limit': '$limit',
       if (offset != 0) 'offset': '$offset',
       if (latest) 'order': 'latest',
+      if (includeCompacted) 'include_compacted': 'true',
       // A bot chat's transcript lives in its own profile's state.db; without
       // this the REST read resolves the id in the default profile.
       if (profile != null && profile.trim().isNotEmpty)
@@ -1613,10 +1615,10 @@ class DashboardClient {
         )
         .timeout(ApiClient.requestTimeout);
     if (res.statusCode == 401) {
-      throw Exception('Dashboard login failed: invalid username or password');
+      throw DashboardHttpException(401, res.body);
     }
     if (res.statusCode != 200) {
-      throw Exception('Dashboard login failed: HTTP ${res.statusCode}');
+      throw DashboardHttpException(res.statusCode, res.body);
     }
     final setCookie = res.headers['set-cookie'] ?? '';
     // The `http` package folds multiple Set-Cookie headers into one

@@ -146,9 +146,11 @@ class UserTodoClient {
   }
 
   String _isoDate(DateTime value) {
+    // The plugin accepts epoch seconds and otherwise interprets a date-only
+    // string in the server's timezone. Send the user's local midnight so the
+    // calendar day survives a server in another timezone.
     final local = value.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day';
+    final midnight = DateTime(local.year, local.month, local.day);
+    return '${midnight.millisecondsSinceEpoch ~/ 1000}';
   }
 }

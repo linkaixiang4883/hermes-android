@@ -18,12 +18,14 @@ class LiveWorkStore extends ChangeNotifier {
   final LiveSubagentLoader loadSubagents;
   final LiveProcessLoader loadProcesses;
   final Duration interval;
+  final Duration completedProcessTtl;
   final DateTime Function() clock;
 
   LiveWorkStore({
     required this.loadSubagents,
     required this.loadProcesses,
     this.interval = const Duration(seconds: 5),
+    this.completedProcessTtl = const Duration(seconds: 30),
     DateTime Function()? clock,
     List<LiveSubagent> initialSubagents = const [],
     List<LiveProcess> initialProcesses = const [],
@@ -46,6 +48,7 @@ class LiveWorkStore extends ChangeNotifier {
   bool _loading = false;
   int _generation = 0;
   Timer? _timer;
+  final Set<String> _completedSubagentIds = <String>{};
 
   List<LiveSubagent> get subagents => _subagents;
   List<LiveProcess> get processes => _processes;
@@ -81,12 +84,14 @@ class LiveWorkStore extends ChangeNotifier {
   /// Clears a disconnected session's rows so a reconnect cannot show a dead
   /// process or subagent as if it were still running.
   void clear() {
-    if (_subagents.isEmpty && _processes.isEmpty && !_stale) return;
+    _generation++;
+    final hadRows = _subagents.isNotEmpty || _processes.isNotEmpty;
     _subagents = const [];
     _processes = const [];
     _fetchedAt = null;
     _stale = true;
-    notifyListeners();
+    _completedSubagentIds.clear();
+    if (hadRows || !_stale) notifyListeners();
   }
 
   /// Feeds a gateway event into the live snapshot.
@@ -114,12 +119,24 @@ class LiveWorkStore extends ChangeNotifier {
     final activity = GatewaySubagentActivity.fromGatewayEvent(type, data);
     if (activity == null) return;
     final id = activity.id;
+    if (!activity.isComplete &&
+        type != 'subagent.start' &&
+        type != 'subagent.spawn_requested' &&
+        _completedSubagentIds.contains(id)) {
+      // A terminal event can arrive before a thinking/tool frame when events
+      // are replayed or fanned out. Never resurrect a completed subagent.
+      return;
+    }
+    if (type == 'subagent.start' || type == 'subagent.spawn_requested') {
+      _completedSubagentIds.remove(id);
+    }
     final index = _subagents.indexWhere((item) => item.id == id);
     // Desktop's composer stack only renders running/queued subagents: a
     // terminal event removes the row instead of leaving a "done" entry that
     // would outlive the turn. `subagent.list` is filtered the same way in
     // [_tick], so a late snapshot cannot resurrect it.
     if (activity.isComplete) {
+      _completedSubagentIds.add(id);
       if (index < 0) return;
       _subagents = [
         for (var i = 0; i < _subagents.length; i++)
@@ -214,13 +231,15 @@ class LiveWorkStore extends ChangeNotifier {
 
   Future<void> _refreshProcesses() async {
     if (!_active || !_foreground) return;
+    final generation = _generation;
     try {
       final processes = await _refreshProcessList();
-      if (!_active || !_foreground) return;
+      if (generation != _generation || !_active || !_foreground) return;
       _processes = _trimProcesses(processes);
       _fetchedAt = clock();
       notifyListeners();
     } catch (_) {
+      if (generation != _generation) return;
       _stale = true;
       notifyListeners();
     }
@@ -267,11 +286,24 @@ class LiveWorkStore extends ChangeNotifier {
 
   List<LiveProcess> _trimProcesses(List<LiveProcess> processes) {
     final running = processes.where((process) => process.isRunning).toList();
+    final now = clock();
     final finished = processes
         .where((process) => !process.isRunning)
-        .take(2)
-        .toList(growable: false);
-    return [...running, ...finished];
+        .where((process) {
+          final exitedAt = process.exitedAt;
+          return exitedAt == null ||
+              now.difference(exitedAt) <= completedProcessTtl;
+        })
+        .toList()
+      ..sort((left, right) {
+        final leftAt = left.exitedAt;
+        final rightAt = right.exitedAt;
+        if (leftAt == null && rightAt == null) return 0;
+        if (leftAt == null) return 1;
+        if (rightAt == null) return -1;
+        return rightAt.compareTo(leftAt);
+      });
+    return [...running, ...finished.take(2)];
   }
 
   @override

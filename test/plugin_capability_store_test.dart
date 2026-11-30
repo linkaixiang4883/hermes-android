@@ -103,6 +103,28 @@ void main() {
     expect(store.snapshot.fetchedAt, isNull);
   });
 
+  test('401 and 403 map to auth required and are not cached', () async {
+    for (final status in [401, 403]) {
+      var loads = 0;
+      final store = PluginCapabilityStore(
+        pluginId: 'user-todo',
+        loadEnabled: () async => true,
+        loadPlugins: () async {
+          loads++;
+          throw DashboardHttpException(status);
+        },
+      );
+      addTearDown(store.dispose);
+
+      await store.refresh();
+      expect(store.snapshot.status, PluginCapabilityStatus.unavailable);
+      expect(store.snapshot.reason, PluginCapabilityReason.authRequired);
+      expect(store.snapshot.fetchedAt, isNull);
+      await store.refresh();
+      expect(loads, 2);
+    }
+  });
+
   test('concurrent refreshes share one loader call', () async {
     var loads = 0;
     final gate = Completer<List<dynamic>>();

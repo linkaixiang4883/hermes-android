@@ -39,6 +39,24 @@ void main() {
       expect(assistant['_display_content'], 'answer');
     });
 
+    test('drops hidden dashboard rows before rendering', () {
+      final items = buildChatDisplayItems(
+        messages: [
+          {'role': 'user', 'content': 'question'},
+          {
+            'role': 'system',
+            'content': 'compaction scaffold',
+            'display_kind': 'hidden',
+          },
+          {'role': 'assistant', 'content': 'answer'},
+        ],
+      );
+
+      expect(items, hasLength(2));
+      expect((items.first as Map<String, dynamic>)['role'], 'user');
+      expect((items.last as Map<String, dynamic>)['role'], 'assistant');
+    });
+
     test('normalizes persisted agent replies to assistant bubbles', () {
       final items = buildChatDisplayItems(
         messages: [

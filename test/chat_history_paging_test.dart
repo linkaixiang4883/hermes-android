@@ -66,6 +66,29 @@ void main() {
     );
   });
 
+  test('pages past a full page whose visible rows are hidden', () async {
+    final tail = <Map<String, dynamic>>[
+      _row(100, 'assistant', content: 'tail'),
+      for (var i = 1; i <= 99; i++)
+        _row(i, 'system', content: 'scaffold', kind: 'hidden'),
+    ];
+    final older = <Map<String, dynamic>>[
+      _row(200, 'user', content: 'older prompt'),
+      _row(201, 'assistant', content: 'older answer'),
+    ];
+    final offsets = <int>[];
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async {
+        offsets.add(offset);
+        return offset == 0 ? tail : older;
+      },
+    );
+
+    expect(offsets, [0, 100]);
+    expect(merged, hasLength(102));
+  });
+
   test('stops at a short page even when prose is thin', () async {
     final page = [for (var i = 1; i <= 12; i++) _tool(i)];
     var calls = 0;

@@ -1559,9 +1559,9 @@ class DesktopGatewayClient implements SlashCommandGateway {
 
   /// Stages an image through `image.attach_bytes`.
   ///
-  /// The returned path is only a staging reference. Callers must pass it in
-  /// the following [submitPrompt] `attachments` list; otherwise the image never
-  /// reaches the model.
+  /// The returned path is only a staging reference. The legacy dashboard
+  /// consumes it from the session's `attached_images` queue on the following
+  /// text-only [submitPrompt]; canonical recovery adds a manifest.
   Future<RemoteImageAttachment> attachImage({
     required String sessionId,
     required String name,
@@ -1576,6 +1576,19 @@ class DesktopGatewayClient implements SlashCommandGateway {
         filename: name,
       ),
       workingDirectory: workingDirectory,
+    );
+  }
+
+  Future<void> detachImage({
+    required String sessionId,
+    required String path,
+  }) async {
+    await _callSessionScoped(
+      sessionId,
+      (gateway) => gateway.client.detachImage(
+        sessionId: gateway.sessionId,
+        path: path,
+      ),
     );
   }
 

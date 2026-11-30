@@ -68,6 +68,7 @@ List<dynamic> buildChatDisplayItems({
 
   for (var index = 0; index < messages.length; index++) {
     final msg = messages[index];
+    if (msg['display_kind'] == 'hidden') continue;
     final rawRole = (msg['role'] as String?) ?? 'assistant';
     final role = rawRole == 'agent' ? 'assistant' : rawRole;
     if (isToolResultMessage(msg)) {

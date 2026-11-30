@@ -2590,6 +2590,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         limit: _historyPageSize,
         offset: offset,
         latest: true,
+        includeCompacted: true,
         profile: profile,
       ),
     );
@@ -4299,6 +4300,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // clobber it, so skip the restore and just surface the error state.
       final resyncLanded = _historyGeneration != historyAtSend;
       if (turnAdded && !resyncLanded && !promptSubmitted) {
+        if (desktopGateway != null) {
+          for (final draft in attachments) {
+            final path = draft.remotePath;
+            if (path == null || path.isEmpty) continue;
+            try {
+              await desktopGateway.detachImage(
+                sessionId: widget.session.id,
+                path: path,
+              );
+            } catch (_) {
+              // The draft is restored below; a failed detach must not mask
+              // the original submit error.
+            }
+          }
+        }
         setState(() {
           if (_messages.isNotEmpty &&
               _messages.last['role'] == 'assistant' &&

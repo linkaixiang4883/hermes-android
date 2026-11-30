@@ -176,7 +176,10 @@ void main() {
     expect(body['title'], 'new');
     expect(body['priority'], 'high');
     expect(body['kind'], 'decision');
-    expect(body['due_at'], '2026-12-01');
+    expect(
+      body['due_at'],
+      '${DateTime(2026, 12, 1).millisecondsSinceEpoch ~/ 1000}',
+    );
     expect(body['project'], 'hermes-android');
   });
 

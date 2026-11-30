@@ -102,6 +102,8 @@ void main() {
 
     expect(client.requests, hasLength(2));
     expect(client.requests[0].queryParameters['limit'], '100');
+    expect(client.requests[0].queryParameters['order'], 'latest');
+    expect(client.requests[0].queryParameters['include_compacted'], 'true');
     expect(client.requests[0].queryParameters['offset'], isNull);
     expect(client.requests[1].queryParameters['offset'], '100');
     expect(find.text('older prompt'), findsOneWidget);

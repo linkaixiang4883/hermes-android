@@ -1656,9 +1656,10 @@ class WsClient {
 
   /// Stages one image through the stock authority `image.attach_bytes` RPC.
   ///
-  /// The response only names a staged file. Delivery happens on the following
-  /// `prompt.submit` via `attachments: [{path, mime}]`; this method must not be
-  /// treated as "the model received the image".
+  /// The response only names a staged file. The legacy dashboard delivers it
+  /// from the session's `attached_images` queue on the next text-only
+  /// `prompt.submit`; canonical turn recovery additionally submits a manifest.
+  /// This method alone must not be treated as "the model received the image".
   Future<RemoteImageAttachment> attachImageBytes({
     required String sessionId,
     required String dataUrl,
@@ -1694,6 +1695,29 @@ class WsClient {
       path: path,
       mime: result['mime']?.toString(),
     );
+  }
+
+  /// Drops an image previously staged through [attachImageBytes].
+  ///
+  /// The legacy dashboard keeps staged images in the session queue until the
+  /// next turn starts. A rejected submit must detach them or they will be
+  /// delivered with a later prompt.
+  Future<void> detachImage({
+    required String sessionId,
+    required String path,
+  }) async {
+    final response = await send('image.detach', {
+      'session_id': sessionId,
+      'path': path,
+    });
+    final error = response['error'];
+    if (error != null) {
+      throw _gatewayResponseError(
+        'image.detach',
+        error,
+        fallbackMessage: 'Unknown error',
+      );
+    }
   }
 
   /// Uploads one file or image to a remote Desktop gateway and returns the

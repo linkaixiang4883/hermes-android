@@ -4,6 +4,36 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.2] - 2026-12-01
+
+### Build 3011
+
+- Android versionCode base is `3011` (arm64 effective `30112`); a patch release
+  on the fork-owned 3.3 line.
+
+### Chat
+
+- Chat history now reads the dashboard DISPLAY view with
+  `include_compacted=true`, so turns archived by context compaction are
+  preserved in the transcript instead of stopping at the compaction boundary.
+
+### Fixes
+
+- Chat history keeps `display_kind=hidden` rows in the REST page used for
+  offset backfill and drops them only in the bubble projection; a full server
+  page no longer looks short and stops paging at the first hidden row.
+- Live Work expires completed background-process rows after 30 seconds and
+  keeps the two newest completions, so the status stack stops polling a
+  finished process forever.
+- User todo: editing sends only changed title/detail, create-time 404 maps to
+  plugin unavailable, due dates use the device's local-midnight epoch, More
+  refreshes an idle probe instead of opening Settings, dashboard login failures
+  are classified as auth errors, and paging uses a server offset counter.
+
+### Tests
+
+- 1955 passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.1] - 2026-12-01
 
 ### Build 3010
@@ -17,6 +47,10 @@ versions prior to 1.0.7 are in the **What's new** sections of the [README](READM
   `prompt.submit`; the strict dashboard schema rejects that field with
   `Extra inputs are not permitted`. Images are staged by `image.attach_bytes`
   and consumed from the session by the following text-only submit.
+
+### Tests
+
+- 1947 passing; `flutter analyze --no-pub --fatal-infos` clean.
 
 ## [3.3.0] - 2026-12-01
 

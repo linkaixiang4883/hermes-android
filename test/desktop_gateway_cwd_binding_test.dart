@@ -48,6 +48,9 @@ class _FakeGateway {
   final List<Map<String, dynamic>> creates = [];
   final List<Map<String, dynamic>> resumes = [];
   final List<Map<String, dynamic>> controls = [];
+  final List<Map<String, dynamic>> images = [];
+  final List<Map<String, dynamic>> detaches = [];
+  final List<Map<String, dynamic>> prompts = [];
   WebSocket? _socket;
 
   /// Answers the first `session.create` with an error, then succeeds.
@@ -188,6 +191,31 @@ class _FakeGateway {
           'name': params['name'],
           'path': '',
         });
+      case 'image.attach_bytes':
+        images.add(params);
+        reply({
+          'attached': true,
+          'path': '/tmp/hermes/image.png',
+          'name': params['filename'] ?? 'image.png',
+        });
+      case 'image.detach':
+        detaches.add(params);
+        reply({'detached': true, 'count': 0});
+      case 'prompt.submit':
+        prompts.add(params);
+        reply({'accepted': true});
+        _safeAdd(
+          socket,
+          jsonEncode({
+            'jsonrpc': '2.0',
+            'method': 'event',
+            'params': {
+              'type': 'turn.end',
+              'session_id': params['session_id'],
+              'payload': {'status': 'complete'},
+            },
+          }),
+        );
       case 'client.capabilities':
         // WsClient advertises server-request support on every socket and
         // ignores the answer, so the fixture stays silent rather than
@@ -253,6 +281,51 @@ void main() {
       expect(client.pendingPrompts.value.single.mobileSessionId, 'mob-1');
     },
   );
+
+  test('legacy image staging never attaches a manifest to prompt.submit', () async {
+    final gateway = _FakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    gateway.liveSessionId = 'mob-image';
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    await client.ensureSession('mob-image');
+    final image = await client.attachImage(
+      sessionId: 'mob-image',
+      name: 'photo.png',
+      dataUrl: 'data:image/png;base64,AAAA',
+    );
+    expect(image.path, '/tmp/hermes/image.png');
+    expect(gateway.images.single['session_id'], 'runtime-1');
+
+    await client.submitPrompt(
+      sessionId: 'mob-image',
+      text: 'hello',
+      onEvent: (_) {},
+      onSent: () {},
+    );
+
+    expect(gateway.prompts, hasLength(1));
+    expect(gateway.prompts.single, {
+      'session_id': 'runtime-1',
+      'text': 'hello',
+    });
+
+    await client.detachImage(
+      sessionId: 'mob-image',
+      path: image.path,
+    );
+    expect(gateway.detaches.single, {
+      'session_id': 'runtime-1',
+      'path': '/tmp/hermes/image.png',
+    });
+  });
 
   test('a chat can read its prompt before the session is ever bound', () async {
     final gateway = _FakeGateway(

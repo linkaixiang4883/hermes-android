@@ -3,9 +3,9 @@ name: PR Quality Checks
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, V3, V3-dev]
   push:
-    branches: [main]
+    branches: [main, V3, V3-dev]
 
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
       - name: Verify release identity and upgrade versionCode
         env:
           MINIMUM_INSTALLED_VERSION_CODE: '2127'
-          REQUIRED_BASE_VERSION_CODE: '3010'
+          REQUIRED_BASE_VERSION_CODE: '3011'
         run: |
           python3 - <<'PY'
           import os
@@ -64,7 +64,10 @@ jobs:
               raise SystemExit(
                   f"versionCode {version_code} must be greater than {minimum}"
               )
-          if version_code != required_base:
+          branch = os.environ.get("GITHUB_BASE_REF") or os.environ.get("GITHUB_REF_NAME", "")
+          # main is the upstream mirror and carries upstream's versionCode;
+          # only the fork release lines must match the release base.
+          if branch in ("V3", "V3-dev") and version_code != required_base:
               raise SystemExit(
                   f"versionCode {version_code} does not match required base "
                   f"{required_base}"

@@ -1801,6 +1801,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         _push(MemoryScreen(connection: connection));
       case 'user-todo':
         final snapshot = _pluginCapability.snapshot;
+        if (snapshot.status == PluginCapabilityStatus.idle ||
+            snapshot.status == PluginCapabilityStatus.loading) {
+          unawaited(_pluginCapability.refresh(force: true));
+          return;
+        }
         if (snapshot.status == PluginCapabilityStatus.available) {
           _push(
             UserTodoScreen(connection: connection, dashboard: _pluginDashboard),
