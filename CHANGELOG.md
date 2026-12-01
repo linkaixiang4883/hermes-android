@@ -4,6 +4,24 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.3] - 2026-12-01
+
+### Build 3012
+
+- Android versionCode base is `3012` (arm64 effective `30122`); a patch release
+  on the fork-owned 3.3 line.
+
+### Chat
+
+- The transcript top now exposes **Load more**: it fetches the next older
+  page with `include_compacted=true`, dedupes by message id, prepends it, and
+  keeps the reader's scroll position. A 100-row page is no longer treated as
+  the start of the session.
+
+### Tests
+
+- 1955 passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.2] - 2026-12-01
 
 ### Build 3011

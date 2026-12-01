@@ -937,6 +937,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// authoritative before it restores the composer.
   int _historyGeneration = 0;
   int _responseGeneration = 0;
+  bool _loadingOlderHistory = false;
+  bool _noMoreHistory = false;
   bool _deferredHistoryRefreshPending = false;
   bool _deferredHistoryRefreshing = false;
   bool _stopResponseInFlight = false;
@@ -2338,6 +2340,98 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _syncEndAffordance(_scrollController.position);
   }
 
+  int get _durableMessageCount =>
+      _messages.where((message) => message['id'] is int).length;
+
+  bool get _canLoadOlder =>
+      !_loadingOlderHistory &&
+      !_noMoreHistory &&
+      !_loading &&
+      _durableMessageCount >= _historyPageSize;
+
+  /// Prepends one older REST page. The transcript is bounded, so a user who
+  /// scrolls to the first loaded row gets an explicit Load more control instead
+  /// of silently assuming the session started there.
+  Future<void> _loadOlderHistory() async {
+    if (!_canLoadOlder) return;
+    final offset = _durableMessageCount;
+    final oldPixels = _scrollController.hasClients
+        ? _scrollController.position.pixels
+        : null;
+    final oldMaxExtent = _scrollController.hasClients
+        ? _scrollController.position.maxScrollExtent
+        : null;
+    setState(() => _loadingOlderHistory = true);
+    try {
+      final page = await _restClient.getMessages(
+        widget.session.id,
+        limit: _historyPageSize,
+        offset: offset,
+        latest: true,
+        includeCompacted: true,
+        profile: widget.session.profile,
+      );
+      if (!mounted) return;
+      if (page.isEmpty) {
+        setState(() {
+          _loadingOlderHistory = false;
+          _noMoreHistory = true;
+        });
+        return;
+      }
+      final merged = _mergeOlderRows(page, _messages);
+      setState(() {
+        _messages = merged;
+        _loadingOlderHistory = false;
+        _noMoreHistory = page.length < _historyPageSize;
+      });
+      if (oldPixels != null && oldMaxExtent != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients) return;
+          final delta =
+              _scrollController.position.maxScrollExtent - oldMaxExtent;
+          if (delta > 0) {
+            _scrollController.jumpTo(oldPixels + delta);
+          }
+          _syncEndAffordance(_scrollController.position);
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loadingOlderHistory = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error')),
+      );
+    }
+  }
+
+  List<Map<String, dynamic>> _mergeOlderRows(
+    List<Map<String, dynamic>> older,
+    List<Map<String, dynamic>> current,
+  ) {
+    final byId = <Object, Map<String, dynamic>>{};
+    final withoutId = <Map<String, dynamic>>[];
+    for (final row in [...older, ...current]) {
+      final id = row['id'];
+      if (id == null) {
+        withoutId.add(row);
+      } else {
+        byId[id] = row;
+      }
+    }
+    final merged = <Map<String, dynamic>>[
+      ...withoutId,
+      ...byId.values,
+    ];
+    merged.sort((a, b) {
+      final aId = a['id'];
+      final bId = b['id'];
+      if (aId is int && bId is int) return aId.compareTo(bId);
+      return 0;
+    });
+    return merged;
+  }
+
   bool _isNearEnd([ScrollMetrics? metrics]) {
     if (metrics == null && !_scrollController.hasClients) return true;
     final current = metrics ?? _scrollController.position;
@@ -2535,6 +2629,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _hasTerminalAssistantAfterWatermark(messages);
       setState(() {
         _messages = messages;
+        _noMoreHistory =
+            messages.where((message) => message['id'] is int).length <
+            _historyPageSize;
+        _loadingOlderHistory = false;
         // Server history is now authoritative; a submit catch that starts
         // after this point must not clobber it with composer-restore.
         _historyGeneration++;
@@ -6624,6 +6722,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ..._slashNotices,
     ];
     final lastMessageIndex = lastChatMessageIndex(displayMessages);
+    final showOlderHistoryControl = _loadingOlderHistory || _canLoadOlder;
 
     return Listener(
       onPointerDown: (_) => _transcriptPointerDown = true,
@@ -6639,9 +6738,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: ListView.builder(
             controller: _scrollController,
             padding: EdgeInsets.only(bottom: _chatDensity.listEndPadding),
-            itemCount: displayMessages.length,
+            itemCount: displayMessages.length + (showOlderHistoryControl ? 1 : 0),
             itemBuilder: (context, index) {
-              final item = displayMessages[index];
+              if (showOlderHistoryControl && index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Center(
+                    child: _loadingOlderHistory
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : TextButton(
+                            onPressed: _loadOlderHistory,
+                            child: Text(context.l10n.load_more),
+                          ),
+                  ),
+                );
+              }
+              final itemIndex = showOlderHistoryControl
+                  ? index - 1
+                  : index;
+              final item = displayMessages[itemIndex];
 
               if (item is List<GatewayToolActivity>) {
                 return GatewayActivityCard(
@@ -6705,7 +6824,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                 showQuickActions:
                     !isUser &&
-                    index == lastMessageIndex &&
+                    itemIndex == lastMessageIndex &&
                     msg['_gateway_pending_response'] != true &&
                     !_streaming &&
                     !_sending &&
