@@ -6,8 +6,8 @@
 /// here are the ones the roadmap's Phase 1 acceptance depends on:
 ///
 /// - the four designed states (skeleton, empty, offline, retryable error) are
-///   expressed the same way `HomePane` and `ActivityPane` express them, so the
-///   three panes never disagree about the same failure;
+///   expressed the same way `WorkspaceSessionsScreen` and `ActivityPane`
+///   express them, so the three panes never disagree about the same failure;
 /// - a *first* read that fails is retryable, while a *later* failure keeps the
 ///   chats already on screen behind an offline notice — losing the network
 ///   must never blank a screen the user is reading;

@@ -94,7 +94,6 @@ void main() {
       expect(merged.id, 'child-1');
       expect(merged.isComplete, isTrue);
       expect(merged.detail, 'Transport inspected.');
-      expect(merged.taskIndex, 1);
     });
   });
 

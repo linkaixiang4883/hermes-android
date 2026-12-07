@@ -358,9 +358,7 @@ class ConnectionManager {
     if (idx < 0) return;
 
     final previous = current[idx];
-    final previousCredentials = _ConnectionCredentials.fromConnection(
-      previous,
-    );
+    final previousCredentials = _ConnectionCredentials.fromConnection(previous);
 
     final normalized = SavedConnection.normalizeHostAndPort(host, port);
     final gateway = gatewayPrefix?.trim();
@@ -420,9 +418,7 @@ class ConnectionManager {
     final idx = current.indexWhere((c) => c.id == connId);
     if (idx < 0) return;
     final previous = current[idx];
-    final previousCredentials = _ConnectionCredentials.fromConnection(
-      previous,
-    );
+    final previousCredentials = _ConnectionCredentials.fromConnection(previous);
     final u = username.trim();
     final p = password.trim();
     final gateway = gatewayPrefix?.trim();
@@ -456,9 +452,7 @@ class ConnectionManager {
     final idx = current.indexWhere((c) => c.id == connId);
     if (idx < 0) return;
     final previous = current[idx];
-    final previousCredentials = _ConnectionCredentials.fromConnection(
-      previous,
-    );
+    final previousCredentials = _ConnectionCredentials.fromConnection(previous);
     current[idx] = current[idx].copyWith(apiKey: apiKey);
     await _commitCredentialAndMetadata(
       connectionId: connId,
@@ -893,8 +887,7 @@ class ApiClient implements HermesRestClient {
           body: jsonEncode({'pinned': pinned}),
         )
         .timeout(requestTimeout);
-    if (res.statusCode == 404 &&
-        _errorCode(res.body) == 'session_not_found') {
+    if (res.statusCode == 404 && _errorCode(res.body) == 'session_not_found') {
       throw SessionNotFoundException(sessionId);
     }
     if (res.statusCode == 400 &&
@@ -930,22 +923,17 @@ class ApiClient implements HermesRestClient {
         .patch(
           Uri.parse('$baseUrl/api/sessions/${Uri.encodeComponent(sessionId)}'),
           headers: _headers,
-          body: jsonEncode({
-            'archived': archived,
-            if (unpin) 'pinned': false,
-          }),
+          body: jsonEncode({'archived': archived, if (unpin) 'pinned': false}),
         )
         .timeout(requestTimeout);
-    if (res.statusCode == 404 &&
-        _errorCode(res.body) == 'session_not_found') {
+    if (res.statusCode == 404 && _errorCode(res.body) == 'session_not_found') {
       throw SessionNotFoundException(sessionId);
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('HTTP ${res.statusCode}: ${res.body}');
     }
     final saved = _patchedSession(res, sessionId: sessionId);
-    if (saved['archived'] != archived ||
-        (unpin && saved['pinned'] != false)) {
+    if (saved['archived'] != archived || (unpin && saved['pinned'] != false)) {
       throw const FormatException(
         'Gateway returned no confirmed archive state',
       );
@@ -1075,8 +1063,7 @@ class ApiClient implements HermesRestClient {
 
   /// Model inventory exposed by both the Dashboard and API Server.
   @override
-  Future<Map<String, dynamic>> getModelOptions() =>
-      apiGet('api/model/options');
+  Future<Map<String, dynamic>> getModelOptions() => apiGet('api/model/options');
 
   /// Persists a model lock for one API Server session.
   @override
@@ -1623,16 +1610,30 @@ class DashboardClient {
     final setCookie = res.headers['set-cookie'] ?? '';
     // The `http` package folds multiple Set-Cookie headers into one
     // comma-joined string; cookie expiry dates also contain commas, so match
-    // the access-token cookie by name and take its value up to the first
-    // delimiter. Handles the bare name plus the __Host-/__Secure- prefixes
-    // Hermes uses on HTTPS binds.
-    final match = RegExp(
-      r'((?:__Host-|__Secure-)?hermes_session_at)=([^;,\s]+)',
-    ).firstMatch(setCookie);
-    if (match == null) {
+    // the cookies by name and take their values up to the first delimiter.
+    // A gateway-hosted Webapp suffixes every sign-in cookie with its gateway
+    // digest (`hermes_session_at_<id>`); the standalone dashboard leaves it
+    // bare. The Webapp gate additionally requires the HMAC binding cookie, so
+    // keep both; sending only the access token would authenticate and then be
+    // rejected as `signed_out`.
+    final cookiePattern = RegExp(
+      r'((?:__Host-|__Secure-)?(?:hermes_session_at|hermes_webapp_signin)(?:_[A-Za-z0-9]+)?)=([^;,\s]+)',
+    );
+    final cookies = <String>{};
+    for (final match in cookiePattern.allMatches(setCookie)) {
+      cookies.add('${match.group(1)}=${match.group(2)}');
+    }
+    final hasAccessToken = cookies.any(
+      (cookie) =>
+          cookie.startsWith('hermes_session_at=') ||
+          cookie.startsWith('__Host-hermes_session_at=') ||
+          cookie.startsWith('__Secure-hermes_session_at=') ||
+          cookie.contains('hermes_session_at_'),
+    );
+    if (!hasAccessToken) {
       throw Exception('Dashboard login succeeded but no session cookie found');
     }
-    return '${match.group(1)}=${match.group(2)}';
+    return cookies.join('; ');
   }
 
   /// Returns the SPA session token, reusing a cached value or an in-flight fetch.
@@ -1703,9 +1704,7 @@ class DashboardClient {
       return mintWebSocketTicket(retried: true);
     }
     if (res.statusCode != 200) {
-      throw Exception(
-        'Could not mint Desktop gateway WebSocket ticket: HTTP ${res.statusCode}',
-      );
+      throw DashboardHttpException(res.statusCode, res.body);
     }
     final data = _decodeMapResponse(res);
     final ticket = data['ticket'] as String?;
@@ -1965,14 +1964,11 @@ class DashboardClient {
     return all;
   }
 
-  Map<String, String>? _cronQuery([Map<String, String>? parameters]) {
-    final profile = _gatewayProfile;
-    if (profile == null) return parameters;
-    return {...?parameters, 'profile': profile};
-  }
-
   Future<List<Map<String, dynamic>>> getCronJobs() async {
-    final data = await apiGetList('cron/jobs', queryParameters: _cronQuery());
+    final data = await apiGetList(
+      'cron/jobs',
+      queryParameters: _profileQuery(),
+    );
     return data.whereType<Map<String, dynamic>>().toList();
   }
 
@@ -1986,7 +1982,7 @@ class DashboardClient {
   Future<List<Session>> getCronJobRuns(String jobId, {int limit = 20}) async {
     final data = await apiGet(
       'cron/jobs/${Uri.encodeComponent(jobId)}/runs',
-      queryParameters: _cronQuery({'limit': '$limit'}),
+      queryParameters: _profileQuery({'limit': '$limit'}),
     );
     final list = data['runs'] as List? ?? [];
     return list
@@ -2154,7 +2150,7 @@ class DashboardClient {
     String deliver = 'local',
   }) => apiPost(
     'cron/jobs',
-    queryParameters: _cronQuery(),
+    queryParameters: _profileQuery(),
     body: {
       'prompt': prompt,
       'schedule': schedule,
@@ -2173,7 +2169,7 @@ class DashboardClient {
     Duration timeout = ApiClient.requestTimeout,
   }) => apiPut(
     'cron/jobs/${Uri.encodeComponent(jobId)}',
-    queryParameters: _cronQuery(),
+    queryParameters: _profileQuery(),
     body: buildCronUpdateBody(updates),
     timeout: timeout,
   );
@@ -2183,17 +2179,17 @@ class DashboardClient {
     required bool paused,
   }) => apiPost(
     'cron/jobs/${Uri.encodeComponent(jobId)}/${paused ? 'pause' : 'resume'}',
-    queryParameters: _cronQuery(),
+    queryParameters: _profileQuery(),
   );
 
   Future<Map<String, dynamic>> triggerJob(String jobId) => apiPost(
     'cron/jobs/${Uri.encodeComponent(jobId)}/trigger',
-    queryParameters: _cronQuery(),
+    queryParameters: _profileQuery(),
   );
 
   Future<void> deleteJob(String jobId) => apiDelete(
     'cron/jobs/${Uri.encodeComponent(jobId)}',
-    queryParameters: _cronQuery(),
+    queryParameters: _profileQuery(),
   );
 
   void close() => _http.close();

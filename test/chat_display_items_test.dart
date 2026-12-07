@@ -5,6 +5,7 @@ import 'package:hermes_android/core/models/gateway_activity.dart';
 import 'package:hermes_android/core/models/gateway_insight.dart';
 import 'package:hermes_android/core/models/message_attachment.dart';
 import 'package:hermes_android/core/utils/chat_display_items.dart';
+import 'package:hermes_android/core/utils/system_event.dart';
 
 GatewayToolActivity _tool(String name) =>
     GatewayToolActivity(name: name, phase: GatewayToolActivityPhase.completed);
@@ -37,6 +38,32 @@ void main() {
       expect(user['_display_content'], 'question');
       expect(assistant['role'], 'assistant');
       expect(assistant['_display_content'], 'answer');
+    });
+
+    test('projects background scaffolding into a collapsible system event', () {
+      const content =
+          '[IMPORTANT: Background process proc_abc completed normally '
+          '(exit code 0).\nOutput:\nall good';
+      final messages = [
+        {'id': 7, 'role': 'user', 'content': content},
+        {'role': 'assistant', 'content': 'ack'},
+      ];
+
+      final visible = buildChatDisplayItems(messages: messages);
+      expect(visible, hasLength(2));
+      expect(visible.first, isA<SystemEvent>());
+      final event = visible.first as SystemEvent;
+      expect(event.kind, SystemEventKind.background);
+      expect(event.identity, '7');
+    });
+
+    test('keeps ordinary messages even when they start with a bracket', () {
+      final items = buildChatDisplayItems(
+        messages: [
+          {'role': 'user', 'content': '[draft] please review this'},
+        ],
+      );
+      expect(items.single, isA<Map<String, dynamic>>());
     });
 
     test('drops hidden dashboard rows before rendering', () {
@@ -455,6 +482,34 @@ void main() {
     expect(lastChatMessageIndex(const ['only-card']), -1);
   });
 
+  test('export projection drops hidden rows and keeps user prose', () {
+    expect(
+      chatDisplayTextForRow({
+        'role': 'user',
+        'content': 'scaffold',
+        'display_kind': 'hidden',
+      }),
+      isNull,
+    );
+    expect(
+      chatDisplayTextForRow({
+        'role': 'user',
+        'content':
+            '[IMPORTANT: Background process proc_x completed normally '
+            '(exit code 0).',
+      }),
+      isNull,
+    );
+    expect(
+      chatDisplayTextForRow({'role': 'user', 'content': 'plain prompt'}),
+      'plain prompt',
+    );
+    expect(
+      chatDisplayTextForRow({'role': 'assistant', 'content': 'answer'}),
+      'answer',
+    );
+  });
+
   test('projects a skill bundle turn to the typed invocation', () {
     final scaffold = [
       '[IMPORTANT: The user has invoked the "docs-workflow" skill bundle, loading 2 skills together.]',
@@ -478,10 +533,7 @@ void main() {
     );
 
     final row = items.single as Map<String, dynamic>;
-    expect(
-      row['_display_content'],
-      '/docs-workflow 更新智能体文档和技能，然后走 git 流程发版。',
-    );
+    expect(row['_display_content'], '/docs-workflow 更新智能体文档和技能，然后走 git 流程发版。');
     expect(row['_display_content'], isNot(contains('SECRET SKILL BODY')));
     expect(row['_display_content'], isNot(contains('Skills loaded')));
   });

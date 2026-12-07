@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../utils/message_content.dart';
+
 /// One user-visible attachment carried by a chat message.
 ///
 /// Historical messages reference gateway-side files. A locally submitted
@@ -117,7 +119,7 @@ ExtractedAttachmentContent extractAttachmentContent(dynamic content) {
 
     return ExtractedAttachmentContent(
       text: _joinTextParts(textParts),
-      attachments: _dedupe(attachments),
+      attachments: dedupeAttachments(attachments),
       hadImagePart: hadImagePart,
     );
   }
@@ -134,7 +136,7 @@ ExtractedAttachmentContent extractAttachmentContent(dynamic content) {
 }
 
 ExtractedAttachmentContent _extractText(String raw) {
-  final lines = normaliseDisplayTextForAttachments(raw).split('\n');
+  final lines = normaliseDisplayText(raw).split('\n');
   final kept = <String>[];
   final attachments = <MessageAttachmentRef>[];
   var hadImagePart = false;
@@ -162,7 +164,7 @@ ExtractedAttachmentContent _extractText(String raw) {
 
   return ExtractedAttachmentContent(
     text: _joinTextParts(kept),
-    attachments: _dedupe(attachments),
+    attachments: dedupeAttachments(attachments),
     hadImagePart: hadImagePart,
   );
 }
@@ -193,17 +195,6 @@ String _joinTextParts(Iterable<String> parts) {
       .where((part) => part.isNotEmpty)
       .join('\n')
       .trim();
-}
-
-List<MessageAttachmentRef> _dedupe(List<MessageAttachmentRef> refs) {
-  final seen = <String>{};
-  final result = <MessageAttachmentRef>[];
-  for (final ref in refs) {
-    final key = '${ref.kind.name}\u0000${ref.path}';
-    if (!seen.add(key)) continue;
-    result.add(ref);
-  }
-  return result;
 }
 
 String? _imageUrlFromPart(Map part) {
@@ -244,13 +235,18 @@ String? _filePathFromPart(Map part) {
   return null;
 }
 
-/// The attachment parser needs the same escaped-newline cleanup the chat
-/// renderer already applies, but the legacy helper lives in this utility's
-/// sibling. Keep the small local copy to avoid importing the renderer.
-String normaliseDisplayTextForAttachments(String text) {
-  if (!text.contains(r'\n') && !text.contains(r'\r')) return text;
-  return text
-      .replaceAll(r'\r\n', '\n')
-      .replaceAll(r'\n', '\n')
-      .replaceAll(r'\r', '\n');
+/// Remove duplicate attachment references by stable kind+path identity.
+///
+/// Both the multipart parser and the chat projection use this one rule.
+List<MessageAttachmentRef> dedupeAttachments(
+  Iterable<MessageAttachmentRef> refs,
+) {
+  final seen = <String>{};
+  final result = <MessageAttachmentRef>[];
+  for (final ref in refs) {
+    final key = '${ref.kind.name}\u0000${ref.path}';
+    if (!seen.add(key)) continue;
+    result.add(ref);
+  }
+  return result;
 }

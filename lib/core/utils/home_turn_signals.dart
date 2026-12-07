@@ -1,12 +1,12 @@
 /// Turns the durable recovery journal into Home's attention and running
 /// signals.
 ///
-/// Home already knows how to *rank* work ([buildHomeDigest]), but until now it
-/// received no attention or running input, so every chat ranked as
-/// `Continue working` and the shell's attention badge stayed empty. The turn
-/// journal is the one place that already survives process death and knows what
-/// a chat was doing, so it is the honest source for those two inputs — no new
-/// gateway contract is required and legacy gateways keep working.
+/// Home already knows how to *rank* work, but until now it received no
+/// attention or running input, so every chat ranked as `Continue working` and
+/// the shell's attention badge stayed empty. The turn journal is the one place
+/// that already survives process death and knows what a chat was doing, so it
+/// is the honest source for those two inputs — no new gateway contract is
+/// required and legacy gateways keep working.
 ///
 /// Three rules drive the shape:
 ///

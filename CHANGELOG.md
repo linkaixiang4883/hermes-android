@@ -4,6 +4,31 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.4] - 2026-12-08
+
+### Build 3013
+
+- Android versionCode base is `3013` (arm64 effective `30132`); a patch
+  release on the fork-owned 3.3 line.
+
+### Transport
+
+- Added Hermes Webapp / gateway listener (`session_authority`) support while
+  retaining the legacy dashboard transport. Webapp sign-in now carries both
+  gateway-bound cookies; authority sessions use the canonical resume/create,
+  prompt receipt, interrupt, rename and live-prompt contracts.
+
+### Chat
+
+- Server-injected `[IMPORTANT: Background process …]`, `[ASYNC … COMPLETE]`
+  and `[Goal set]` rows render as compact, collapsible system-event cards
+  instead of full user bubbles.
+- Removed audit-confirmed dead fields/branches and duplicate chat/attachment helpers; the release workflow now resolves the cached jni path instead of assuming `jni-1.0.0` from pub.dev and fails closed if jni is absent.
+- Background/goal system events are excluded from the prose-paging gate and markdown export; heartbeat and failed async delegations are recognized.
+- The V3 Chats menu can rename a session through `session.title`; the shared name dialog no longer depends on the retired session list.
+- Removed the production-dead `SessionListScreen`, `SpacesScreen`, `HomePane` and `home_digest` (plus their tests). The old profile selector existed only in that dead screen; profiles are now configured on the connection. Rename moved to the V3 list.
+- 1931 passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.3] - 2026-12-01
 
 ### Build 3012

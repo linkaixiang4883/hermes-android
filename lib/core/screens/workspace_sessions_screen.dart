@@ -11,6 +11,7 @@ import '../theme/hermes_theme.dart';
 import '../utils/relative_time.dart';
 import '../widgets/hermes_components.dart';
 import '../widgets/hermes_shell.dart';
+import '../widgets/session_name_dialog.dart';
 
 import 'package:hermes_android/core/l10n/l10n.dart';
 
@@ -258,6 +259,11 @@ typedef WorkspaceSessionsLoader = Future<WorkspaceSessionsData> Function();
 /// without waiting for a second projects.tree request.
 typedef WorkspaceSessionPromoter = Future<String> Function(Session session);
 
+/// Persists a new session title. The V3 list owns the dialog; the workspace
+/// owns the gateway call so the list does not need a second transport client.
+typedef WorkspaceSessionRenamer =
+    Future<void> Function(Session session, String title);
+
 class QuickChatPromotionCancelled implements Exception {
   const QuickChatPromotionCancelled();
 }
@@ -329,6 +335,10 @@ class WorkspaceSessionsScreen extends StatefulWidget {
   /// hidden (Crons and legacy-only views).
   final Future<bool> Function(Session session, bool archived)? onSetArchived;
 
+  /// Renames a session through the gateway. Null keeps the rename action
+  /// hidden (Crons and legacy-only views).
+  final WorkspaceSessionRenamer? onRename;
+
   final bool embedded;
 
   /// Render only cron runs (the Crons destination), not human chats.
@@ -364,6 +374,7 @@ class WorkspaceSessionsScreen extends StatefulWidget {
     this.pinStore,
     this.onSetPinned,
     this.onSetArchived,
+    this.onRename,
     this.embedded = false,
     this.crons = false,
     this.now,
@@ -408,7 +419,8 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
 
   /// Bumped by every full/head refresh. A load-more that started before a
   /// refresh must not write its stale page over the newer list (and vice
-  /// versa); this is the same generation guard `SessionListScreen` uses.
+  /// versa); this is the same generation guard `WorkspaceSessionsScreen`
+  /// uses.
   int _generation = 0;
 
   /// The active chip filter in the embedded Chats browser.
@@ -778,6 +790,37 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
           row,
     ];
     setState(() => _data = data.copyWith(sessions: rows));
+  }
+
+  Future<void> _renameSession(Session session) async {
+    final rename = widget.onRename;
+    if (rename == null) return;
+    final title = await showSessionNameDialog(
+      context: context,
+      title: context.l10n.rename_chat,
+      initialValue: session.title,
+      actionLabel: context.l10n.rename,
+    );
+    if (title == null || !mounted) return;
+    try {
+      await rename(session, title);
+      if (!mounted) return;
+      final data = _data;
+      if (data != null) {
+        final rows = [
+          for (final row in data.sessions)
+            if (row.id == session.id) row.withTitle(title) else row,
+        ];
+        setState(() => _data = data.copyWith(sessions: rows));
+      }
+      // No full reload here: renaming from page 2+ must not collapse the list
+      // back to page 1, and the local patch already reflects the write.
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.could_not_rename_chat(error))),
+      );
+    }
   }
 
   Future<void> _archiveSession(Session session) async {
@@ -1157,29 +1200,40 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
                     onPressed: () => unawaited(_promote(session)),
                     icon: const Icon(Icons.drive_file_move_outline),
                   ),
-          if (widget.pinStore != null)
+          if (widget.pinStore != null ||
+              (widget.onRename != null && !widget.crons) ||
+              (widget.onSetArchived != null && !widget.crons))
             PopupMenuButton<String>(
               tooltip: context.l10n.chat_actions,
               onSelected: (value) {
-                if (value == 'archive') {
-                  unawaited(_archiveSession(session));
-                } else {
-                  unawaited(_togglePin(session));
+                switch (value) {
+                  case 'archive':
+                    unawaited(_archiveSession(session));
+                  case 'rename':
+                    unawaited(_renameSession(session));
+                  case 'pin':
+                    unawaited(_togglePin(session));
                 }
               },
               itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'pin',
-                  child: Text(
-                    serverPinAvailable
-                        ? (pinned
-                              ? context.l10n.unpin_chat
-                              : context.l10n.pin_chat)
-                        : (locallyPinned
-                              ? context.l10n.unpin_on_this_device
-                              : context.l10n.pin_on_this_device),
+                if (widget.onRename != null && !widget.crons)
+                  PopupMenuItem(
+                    value: 'rename',
+                    child: Text(context.l10n.rename),
                   ),
-                ),
+                if (widget.pinStore != null)
+                  PopupMenuItem(
+                    value: 'pin',
+                    child: Text(
+                      serverPinAvailable
+                          ? (pinned
+                                ? context.l10n.unpin_chat
+                                : context.l10n.pin_chat)
+                          : (locallyPinned
+                                ? context.l10n.unpin_on_this_device
+                                : context.l10n.pin_on_this_device),
+                    ),
+                  ),
                 if (widget.onSetArchived != null && !widget.crons)
                   PopupMenuItem(
                     value: 'archive',

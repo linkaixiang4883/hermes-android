@@ -15,6 +15,12 @@ typedef GatewayRpcCall =
       Map<String, dynamic> params,
     );
 
+/// Optional authority-aware workspace move. When the connected gateway speaks
+/// the canonical wire profile, `session.workspace.move` is not available and
+/// the caller supplies a `session.mutate(operation: workspace)` implementation.
+typedef ProjectsWorkspaceMove =
+    Future<void> Function({required String sessionKey, required String cwd});
+
 /// Thrown when the connected Hermes Gateway predates the `projects.*` RPC.
 ///
 /// This is a compatibility signal, not a failure: the caller should fall back
@@ -54,9 +60,19 @@ class ProjectsGatewayClient {
   /// Public because it is plain collaborator state: callers pass the gateway's
   /// registry in, and reading it back is useful for diagnostics.
   final CapabilityRegistry? capabilities;
+
+  /// Authority-aware workspace move; when null (or the gateway is legacy), the
+  /// client uses the legacy `session.workspace.move` RPC.
+  final ProjectsWorkspaceMove? workspaceMove;
+  final bool Function()? isAuthority;
   bool? _supported;
 
-  ProjectsGatewayClient(this._call, {this.capabilities});
+  ProjectsGatewayClient(
+    this._call, {
+    this.capabilities,
+    this.workspaceMove,
+    this.isAuthority,
+  });
 
   /// Whether the gateway exposes `projects.*`.
   ///
@@ -192,11 +208,10 @@ class ProjectsGatewayClient {
     if (trimmedPath.isEmpty) {
       throw ArgumentError.value(path, 'path', 'A folder path is required');
     }
-    final params = <String, dynamic>{
-      'id': _requireId(id),
-      'path': trimmedPath,
-    };
-    if (label != null && label.trim().isNotEmpty) params['label'] = label.trim();
+    final params = <String, dynamic>{'id': _requireId(id), 'path': trimmedPath};
+    if (label != null && label.trim().isNotEmpty) {
+      params['label'] = label.trim();
+    }
     if (isPrimary) params['is_primary'] = true;
     final result = await _request('projects.add_folder', params);
     return _requireProject('projects.add_folder', result);
@@ -229,6 +244,17 @@ class ProjectsGatewayClient {
     final folder = cwd.trim();
     if (folder.isEmpty) {
       throw ArgumentError.value(cwd, 'cwd', 'A working directory is required');
+    }
+    if (isAuthority?.call() == true) {
+      final move = workspaceMove;
+      if (move == null) {
+        throw ProjectsUnsupportedException(
+          'session.workspace.move',
+          'authority requires a session.mutate workspace move',
+        );
+      }
+      await move(sessionKey: key, cwd: folder);
+      return;
     }
     await _request('session.workspace.move', {
       'session_key': key,

@@ -27,7 +27,6 @@ class CronUpcomingPane extends StatefulWidget {
   const CronUpcomingPane({
     required this.connection,
     this.loadJobs,
-    this.active = true,
     this.refreshInterval,
     this.onOpenManager,
     super.key,
@@ -37,9 +36,6 @@ class CronUpcomingPane extends StatefulWidget {
 
   /// Test seam; production reads through [DashboardClient.getCronJobs].
   final CronJobsLoader? loadJobs;
-
-  /// Whether the host's destination is selected.
-  final bool active;
 
   /// Periodic refresh while visible. Null disables it.
   final Duration? refreshInterval;
@@ -128,7 +124,6 @@ class CronUpcomingPaneState extends State<CronUpcomingPane>
   }
 
   bool _computeVisible() {
-    if (!widget.active) return false;
     if (!HermesPaneVisibility.of(context)) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     final lifecycle = WidgetsBinding.instance.lifecycleState;

@@ -1565,7 +1565,6 @@ void main() {
       expect(find.text('Deploy ScriptHive'), findsOneWidget);
       // Running work is deliberately absent from the action-only tab.
       expect(find.text(ActivityGroupKind.running.title(l10n)), findsNothing);
-      expect(find.textContaining('Coming next'), findsNothing);
     });
 
     testWidgets('titles rows from the sessions Home already read', (

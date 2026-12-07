@@ -120,41 +120,11 @@ abstract class AppLocalizations {
   /// **'A one-off question. Archives itself after 72 hours; anything worth keeping is still remembered.'**
   String get a_one_off_question_archives_itself_after_72_hours_anything;
 
-  /// No description provided for @ai_full_text.
-  ///
-  /// In en, this message translates to:
-  /// **'AI + full-text'**
-  String get ai_full_text;
-
-  /// No description provided for @ai_search_model.
-  ///
-  /// In en, this message translates to:
-  /// **'AI search model'**
-  String get ai_search_model;
-
-  /// No description provided for @ai_searched_for.
-  ///
-  /// In en, this message translates to:
-  /// **'AI searched for: {aiRewrittenQuery}'**
-  String ai_searched_for(Object aiRewrittenQuery);
-
   /// No description provided for @ai_assisted_filing.
   ///
   /// In en, this message translates to:
   /// **'AI-assisted filing'**
   String get ai_assisted_filing;
-
-  /// No description provided for @api_key.
-  ///
-  /// In en, this message translates to:
-  /// **'API Key'**
-  String get api_key;
-
-  /// No description provided for @api_server_key_from_hermes_env.
-  ///
-  /// In en, this message translates to:
-  /// **'API_SERVER_KEY from ~/.hermes/.env'**
-  String get api_server_key_from_hermes_env;
 
   /// No description provided for @active.
   ///
@@ -227,12 +197,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All chats'**
   String get all_chats;
-
-  /// No description provided for @all_stored_message_content.
-  ///
-  /// In en, this message translates to:
-  /// **'All stored message content'**
-  String get all_stored_message_content;
 
   /// No description provided for @allow_for_this_session.
   ///
@@ -330,12 +294,6 @@ abstract class AppLocalizations {
   /// **'Artifacts, attachments, and generated media'**
   String get artifacts_attachments_and_generated_media;
 
-  /// No description provided for @ask_ai_to_find_a_conversation.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask AI to find a conversation'**
-  String get ask_ai_to_find_a_conversation;
-
   /// No description provided for @assets.
   ///
   /// In en, this message translates to:
@@ -414,6 +372,30 @@ abstract class AppLocalizations {
   /// **'A background terminal command finished.'**
   String get background_task_completed_description;
 
+  /// No description provided for @system_event_background.
+  ///
+  /// In en, this message translates to:
+  /// **'Background task'**
+  String get system_event_background;
+
+  /// No description provided for @system_event_background_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Background task failed'**
+  String get system_event_background_failed;
+
+  /// No description provided for @system_event_async.
+  ///
+  /// In en, this message translates to:
+  /// **'Async task'**
+  String get system_event_async;
+
+  /// No description provided for @system_event_goal_set.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal set'**
+  String get system_event_goal_set;
+
   /// No description provided for @backup_restore.
   ///
   /// In en, this message translates to:
@@ -450,18 +432,6 @@ abstract class AppLocalizations {
   /// **'Branch'**
   String get branch;
 
-  /// No description provided for @branch_chat.
-  ///
-  /// In en, this message translates to:
-  /// **'Branch chat'**
-  String get branch_chat;
-
-  /// No description provided for @branch_created_in_hermes_history.
-  ///
-  /// In en, this message translates to:
-  /// **'Branch created in Hermes history.'**
-  String get branch_created_in_hermes_history;
-
   /// No description provided for @browse_and_manage_your_hermes_agent_sessions_from_your_phone.
   ///
   /// In en, this message translates to:
@@ -492,23 +462,11 @@ abstract class AppLocalizations {
   /// **'Cancel voice input'**
   String get cancel_voice_input;
 
-  /// No description provided for @cannot_reach.
-  ///
-  /// In en, this message translates to:
-  /// **'Cannot reach {host}:{port}.'**
-  String cannot_reach(Object host, Object port);
-
   /// No description provided for @cannot_reach_check_the_host_and_port.
   ///
   /// In en, this message translates to:
   /// **'Cannot reach {host}:{port}. Check the host and port.'**
   String cannot_reach_check_the_host_and_port(Object host, Object port);
-
-  /// No description provided for @change_ai_search_model.
-  ///
-  /// In en, this message translates to:
-  /// **'Change AI search model'**
-  String get change_ai_search_model;
 
   /// No description provided for @changes_the_default_for_use_the_selector_in_a_chat.
   ///
@@ -570,18 +528,6 @@ abstract class AppLocalizations {
   /// **'Check the connection and try again.'**
   String get check_the_connection_and_try_again;
 
-  /// No description provided for @choose_a_small_model_to_rewrite_queries.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a small model to rewrite queries'**
-  String get choose_a_small_model_to_rewrite_queries;
-
-  /// No description provided for @choose_an_ai_search_model_before_using_ai_search.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose an AI search model before using AI search.'**
-  String get choose_an_ai_search_model_before_using_ai_search;
-
   /// No description provided for @choose_an_active_project_next.
   ///
   /// In en, this message translates to:
@@ -612,12 +558,6 @@ abstract class AppLocalizations {
   /// **'Choose images'**
   String get choose_images;
 
-  /// No description provided for @choose_its_destination_space.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose its destination space'**
-  String get choose_its_destination_space;
-
   /// No description provided for @clear_search.
   ///
   /// In en, this message translates to:
@@ -641,12 +581,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Code'**
   String get code_format;
-
-  /// No description provided for @coming_next.
-  ///
-  /// In en, this message translates to:
-  /// **'Coming next'**
-  String get coming_next;
 
   /// No description provided for @command.
   ///
@@ -684,18 +618,6 @@ abstract class AppLocalizations {
   /// **'Confirm passphrase'**
   String get confirm_passphrase;
 
-  /// No description provided for @connecting_to.
-  ///
-  /// In en, this message translates to:
-  /// **'Connecting to {baseUrl}...'**
-  String connecting_to(Object baseUrl);
-
-  /// No description provided for @connection_issue.
-  ///
-  /// In en, this message translates to:
-  /// **'Connection issue'**
-  String get connection_issue;
-
   /// No description provided for @connection_switched_the_running_reply_continues_on_the_server_and.
   ///
   /// In en, this message translates to:
@@ -720,12 +642,6 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get continue_label;
 
-  /// No description provided for @continue_working.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue working'**
-  String get continue_working;
-
   /// No description provided for @conversations_in_this_project.
   ///
   /// In en, this message translates to:
@@ -744,29 +660,11 @@ abstract class AppLocalizations {
   /// **'Copy message'**
   String get copy_message;
 
-  /// No description provided for @could_not_branch_chat.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not branch chat: {error}'**
-  String could_not_branch_chat(Object error);
-
-  /// No description provided for @could_not_delete_session.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not delete session: {error}'**
-  String could_not_delete_session(Object error);
-
   /// No description provided for @could_not_deny_the_command.
   ///
   /// In en, this message translates to:
   /// **'Could not deny the command: {error}'**
   String could_not_deny_the_command(Object error);
-
-  /// No description provided for @could_not_load_ai_search_models.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not load AI search models: {error}'**
-  String could_not_load_ai_search_models(Object error);
 
   /// No description provided for @could_not_load_conversations.
   ///
@@ -785,12 +683,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load models for this profile: {error}'**
   String could_not_load_models_for_this_profile(Object error);
-
-  /// No description provided for @could_not_load_more_chats.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not load more chats: {error}'**
-  String could_not_load_more_chats(Object error);
 
   /// No description provided for @could_not_open_the_hermes_dashboard.
   ///
@@ -915,18 +807,6 @@ abstract class AppLocalizations {
   /// **'Create a project first, then chats can live inside it.'**
   String get create_a_project_first_then_chats_can_live_inside_it;
 
-  /// No description provided for @create_a_space_to_separate_related_conversations.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a space to separate related conversations.'**
-  String get create_a_space_to_separate_related_conversations;
-
-  /// No description provided for @create_branch.
-  ///
-  /// In en, this message translates to:
-  /// **'Create branch'**
-  String get create_branch;
-
   /// No description provided for @credit_notifications.
   ///
   /// In en, this message translates to:
@@ -1047,14 +927,6 @@ abstract class AppLocalizations {
   /// **'Delete \"{name}\"?'**
   String delete_2(Object name);
 
-  /// No description provided for @delete_from_the_remote_hermes_history_this_cannot_be_undone.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete \"{title}\" from the remote Hermes history? This cannot be undone.'**
-  String delete_from_the_remote_hermes_history_this_cannot_be_undone(
-    Object title,
-  );
-
   /// No description provided for @delete_cron_job.
   ///
   /// In en, this message translates to:
@@ -1078,12 +950,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete project'**
   String get delete_project;
-
-  /// No description provided for @delete_session.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete session?'**
-  String get delete_session;
 
   /// No description provided for @delete_3.
   ///
@@ -1402,12 +1268,6 @@ abstract class AppLocalizations {
   /// **'Folders'**
   String get folders;
 
-  /// No description provided for @full_text.
-  ///
-  /// In en, this message translates to:
-  /// **'Full-text'**
-  String get full_text;
-
   /// No description provided for @gateway_api_access.
   ///
   /// In en, this message translates to:
@@ -1522,12 +1382,6 @@ abstract class AppLocalizations {
   /// **'Hide passphrase'**
   String get hide_passphrase;
 
-  /// No description provided for @home_needs_your_recent_chats_to_know_what_deserves_your.
-  ///
-  /// In en, this message translates to:
-  /// **'Home needs your recent chats to know what deserves your attention. Check that the gateway is reachable, then try again.'**
-  String get home_needs_your_recent_chats_to_know_what_deserves_your;
-
   /// No description provided for @host.
   ///
   /// In en, this message translates to:
@@ -1624,12 +1478,6 @@ abstract class AppLocalizations {
   /// **'Label'**
   String get label;
 
-  /// No description provided for @last_activity.
-  ///
-  /// In en, this message translates to:
-  /// **'Last activity {day}/{month}/{year}'**
-  String last_activity(Object day, Object month, Object year);
-
   /// No description provided for @last.
   ///
   /// In en, this message translates to:
@@ -1683,12 +1531,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Location'**
   String get location;
-
-  /// No description provided for @make_sure_the_gateway_api_server_is_running_hermes_gateway.
-  ///
-  /// In en, this message translates to:
-  /// **'Make sure the Gateway API Server is running\n(hermes gateway status)'**
-  String get make_sure_the_gateway_api_server_is_running_hermes_gateway;
 
   /// No description provided for @matches.
   ///
@@ -1798,12 +1640,6 @@ abstract class AppLocalizations {
   /// **'Move attachment previous'**
   String get move_attachment_previous;
 
-  /// No description provided for @move_chat.
-  ///
-  /// In en, this message translates to:
-  /// **'Move chat'**
-  String get move_chat;
-
   /// No description provided for @move_conversation.
   ///
   /// In en, this message translates to:
@@ -1815,12 +1651,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Move to project'**
   String get move_to_project;
-
-  /// No description provided for @move_to_space.
-  ///
-  /// In en, this message translates to:
-  /// **'Move to space'**
-  String get move_to_space;
 
   /// No description provided for @moved_to_a_project.
   ///
@@ -1894,12 +1724,6 @@ abstract class AppLocalizations {
   /// **'New'**
   String get new_label;
 
-  /// No description provided for @new_chat.
-  ///
-  /// In en, this message translates to:
-  /// **'New Chat'**
-  String get new_chat;
-
   /// No description provided for @new_chat_2.
   ///
   /// In en, this message translates to:
@@ -1917,12 +1741,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New project'**
   String get new_project;
-
-  /// No description provided for @new_space.
-  ///
-  /// In en, this message translates to:
-  /// **'New space'**
-  String get new_space;
 
   /// No description provided for @next.
   ///
@@ -1954,23 +1772,11 @@ abstract class AppLocalizations {
   /// **'No activity yet'**
   String get no_activity_yet;
 
-  /// No description provided for @no_chat_is_blocked_running_or_waiting_to_be_resumed.
-  ///
-  /// In en, this message translates to:
-  /// **'No chat is blocked, running, or waiting to be resumed. Start a new one whenever you are ready.'**
-  String get no_chat_is_blocked_running_or_waiting_to_be_resumed;
-
   /// No description provided for @no_chats_in_this_project_match.
   ///
   /// In en, this message translates to:
   /// **'No chats in this project match “{searchQuery}”.'**
   String no_chats_in_this_project_match(Object searchQuery);
-
-  /// No description provided for @no_chats_in_this_space_yet_tap_to_start_one.
-  ///
-  /// In en, this message translates to:
-  /// **'No chats in this space yet. Tap + to start one.'**
-  String get no_chats_in_this_space_yet_tap_to_start_one;
 
   /// No description provided for @no_chats_yet.
   ///
@@ -2020,12 +1826,6 @@ abstract class AppLocalizations {
   /// **'No memory entries'**
   String get no_memory_entries;
 
-  /// No description provided for @no_message_content_matches.
-  ///
-  /// In en, this message translates to:
-  /// **'No message-content matches'**
-  String get no_message_content_matches;
-
   /// No description provided for @no_new_messages.
   ///
   /// In en, this message translates to:
@@ -2049,12 +1849,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No server project matches this name · {assigned}'**
   String no_server_project_matches_this_name(Object assigned);
-
-  /// No description provided for @no_sessions_yet.
-  ///
-  /// In en, this message translates to:
-  /// **'No sessions yet'**
-  String get no_sessions_yet;
 
   /// No description provided for @no_skills_found.
   ///
@@ -2086,12 +1880,6 @@ abstract class AppLocalizations {
   /// **'No turn needs your input or has failed.'**
   String get no_turn_needs_your_input_or_has_failed;
 
-  /// No description provided for @no_unassigned_chats.
-  ///
-  /// In en, this message translates to:
-  /// **'No unassigned chats.'**
-  String get no_unassigned_chats;
-
   /// No description provided for @nothing_changed_in_the_last_seven_days.
   ///
   /// In en, this message translates to:
@@ -2115,12 +1903,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing is running'**
   String get nothing_is_running;
-
-  /// No description provided for @nothing_needs_you.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing needs you'**
-  String get nothing_needs_you;
 
   /// No description provided for @nothing_to_migrate.
   ///
@@ -2169,12 +1951,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On this device'**
   String get on_this_device;
-
-  /// No description provided for @on_device.
-  ///
-  /// In en, this message translates to:
-  /// **'On-device'**
-  String get on_device;
 
   /// No description provided for @open_inbox.
   ///
@@ -2352,12 +2128,6 @@ abstract class AppLocalizations {
   /// **'Projects unavailable'**
   String get projects_unavailable;
 
-  /// No description provided for @projects_activity_new_navigation.
-  ///
-  /// In en, this message translates to:
-  /// **'Projects, Activity — new navigation'**
-  String get projects_activity_new_navigation;
-
   /// No description provided for @promote_to_project.
   ///
   /// In en, this message translates to:
@@ -2430,12 +2200,6 @@ abstract class AppLocalizations {
   /// **'Reasoning'**
   String get reasoning;
 
-  /// No description provided for @recently_completed.
-  ///
-  /// In en, this message translates to:
-  /// **'Recently completed'**
-  String get recently_completed;
-
   /// No description provided for @recovering_hermes.
   ///
   /// In en, this message translates to:
@@ -2477,12 +2241,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rename project'**
   String get rename_project;
-
-  /// No description provided for @rename_space.
-  ///
-  /// In en, this message translates to:
-  /// **'Rename space'**
-  String get rename_space;
 
   /// No description provided for @rename_2.
   ///
@@ -2563,12 +2321,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A turn completed while the app was in the background.'**
   String get response_complete_description;
-
-  /// No description provided for @response_ready.
-  ///
-  /// In en, this message translates to:
-  /// **'Response ready'**
-  String get response_ready;
 
   /// No description provided for @response_stopped.
   ///
@@ -2738,12 +2490,6 @@ abstract class AppLocalizations {
   /// **'Search all chats'**
   String get search_all_chats;
 
-  /// No description provided for @search_all_message_content.
-  ///
-  /// In en, this message translates to:
-  /// **'Search all message content'**
-  String get search_all_message_content;
-
   /// No description provided for @search_chats.
   ///
   /// In en, this message translates to:
@@ -2755,18 +2501,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search conversations'**
   String get search_conversations;
-
-  /// No description provided for @search_loaded_chats.
-  ///
-  /// In en, this message translates to:
-  /// **'Search loaded chats'**
-  String get search_loaded_chats;
-
-  /// No description provided for @search_mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Search mode'**
-  String get search_mode;
 
   /// No description provided for @select_one_option_or_enter_another_answer.
   ///
@@ -2815,18 +2549,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Session Sources'**
   String get session_sources;
-
-  /// No description provided for @session_deleted_from_remote_hermes.
-  ///
-  /// In en, this message translates to:
-  /// **'Session deleted from remote Hermes.'**
-  String get session_deleted_from_remote_hermes;
-
-  /// No description provided for @session_search_failed.
-  ///
-  /// In en, this message translates to:
-  /// **'Session search failed: {error}'**
-  String session_search_failed(Object error);
 
   /// No description provided for @set_profile_default.
   ///
@@ -2900,12 +2622,6 @@ abstract class AppLocalizations {
   /// **'Source: {source}'**
   String source(Object source);
 
-  /// No description provided for @space_actions.
-  ///
-  /// In en, this message translates to:
-  /// **'Space actions'**
-  String get space_actions;
-
   /// No description provided for @spaces.
   ///
   /// In en, this message translates to:
@@ -2965,12 +2681,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Starting Hermes…'**
   String get starting_hermes;
-
-  /// No description provided for @media_card_download.
-  ///
-  /// In en, this message translates to:
-  /// **'Download file'**
-  String get media_card_download;
 
   /// No description provided for @media_card_tap_to_download.
   ///
@@ -3056,12 +2766,6 @@ abstract class AppLocalizations {
   /// **'Summarize this content:\n\n{text}'**
   String summarize_this_content(Object text);
 
-  /// No description provided for @switch_profile.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch profile'**
-  String get switch_profile;
-
   /// No description provided for @system.
   ///
   /// In en, this message translates to:
@@ -3079,12 +2783,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap + to add a remote Hermes Gateway\n(API Server, port 8642)'**
   String get tap_to_add_a_remote_hermes_gateway_api_server_port;
-
-  /// No description provided for @tap_the_button_to_start_a_new_chat.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap the + button to start a new chat'**
-  String get tap_the_button_to_start_a_new_chat;
 
   /// No description provided for @telegram_messages.
   ///
@@ -3140,12 +2838,6 @@ abstract class AppLocalizations {
   /// **'Text size: {label}'**
   String text_size_2(Object label);
 
-  /// No description provided for @the_api_key_could_not_be_stored_securely.
-  ///
-  /// In en, this message translates to:
-  /// **'The API key could not be stored securely.'**
-  String get the_api_key_could_not_be_stored_securely;
-
   /// No description provided for @the_project_will_move_to_archived_its_chats_and_files.
   ///
   /// In en, this message translates to:
@@ -3157,12 +2849,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The Project will move to Archived. Its chats and files stay intact, and you can restore it later.'**
   String get the_project_will_move_to_archived_its_chats_and_files_2;
-
-  /// No description provided for @the_active_profile_did_not_return_any_selectable_models.
-  ///
-  /// In en, this message translates to:
-  /// **'The active profile did not return any selectable models.'**
-  String get the_active_profile_did_not_return_any_selectable_models;
 
   /// No description provided for @the_backup_could_not_be_exported.
   ///
@@ -3226,12 +2912,6 @@ abstract class AppLocalizations {
     Object errorType,
   );
 
-  /// No description provided for @the_model_only_rewrites_your_question_into_a_short_full.
-  ///
-  /// In en, this message translates to:
-  /// **'The model only rewrites your question into a short full-text query. Hermes uses the provider credentials already configured on the host.'**
-  String get the_model_only_rewrites_your_question_into_a_short_full;
-
   /// No description provided for @the_server_has_not_reported_folders_for_this_project_yet.
   ///
   /// In en, this message translates to:
@@ -3274,23 +2954,11 @@ abstract class AppLocalizations {
   /// **'This Hermes gateway does not support opening a project yet. Update Hermes on the server to browse a project from your phone.'**
   String get this_hermes_gateway_does_not_support_opening_a_project_yet;
 
-  /// No description provided for @this_hermes_gateway_is_older_than_server_side_projects_so.
-  ///
-  /// In en, this message translates to:
-  /// **'This Hermes gateway is older than server-side projects, so chats stay grouped on this device only. Update Hermes to share the same projects across your devices.'**
-  String get this_hermes_gateway_is_older_than_server_side_projects_so;
-
   /// No description provided for @this_project_has_no_folder_to_open_the_chat_in.
   ///
   /// In en, this message translates to:
   /// **'This Project has no folder to open the chat in — it opened unassigned. Add a folder to the Project to group its chats.'**
   String get this_project_has_no_folder_to_open_the_chat_in;
-
-  /// No description provided for @this_chat_has_no_messages_available_in_the_desktop_session.
-  ///
-  /// In en, this message translates to:
-  /// **'This chat has no messages available in the Desktop session yet.'**
-  String get this_chat_has_no_messages_available_in_the_desktop_session;
 
   /// No description provided for @this_creates_a_permanent_rule_in_hermes_review_the_full.
   ///
@@ -3322,12 +2990,6 @@ abstract class AppLocalizations {
   /// **'This week'**
   String get this_week;
 
-  /// No description provided for @titles_previews_and_models.
-  ///
-  /// In en, this message translates to:
-  /// **'Titles, previews, and models'**
-  String get titles_previews_and_models;
-
   /// No description provided for @tool_activity.
   ///
   /// In en, this message translates to:
@@ -3339,12 +3001,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Trigger now'**
   String get trigger_now;
-
-  /// No description provided for @turn_completed.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn completed'**
-  String get turn_completed;
 
   /// No description provided for @turn_failed.
   ///
@@ -3406,18 +3062,6 @@ abstract class AppLocalizations {
   /// **'Untitled chat'**
   String get untitled_chat;
 
-  /// No description provided for @untitled_session.
-  ///
-  /// In en, this message translates to:
-  /// **'Untitled session'**
-  String get untitled_session;
-
-  /// No description provided for @update_api_key.
-  ///
-  /// In en, this message translates to:
-  /// **'Update API Key'**
-  String get update_api_key;
-
   /// No description provided for @upload_failed.
   ///
   /// In en, this message translates to:
@@ -3453,12 +3097,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use for cron jobs backed by scripts.'**
   String get use_for_cron_jobs_backed_by_scripts;
-
-  /// No description provided for @use_on_device.
-  ///
-  /// In en, this message translates to:
-  /// **'Use on-device'**
-  String get use_on_device;
 
   /// No description provided for @use_the_attached_content_to_identify_and_fill_the_relevant.
   ///
@@ -3618,12 +3256,6 @@ abstract class AppLocalizations {
   /// **'{connectionLabel} {label}'**
   String connection_status_label(Object connectionLabel, Object label);
 
-  /// No description provided for @example_host_hint.
-  ///
-  /// In en, this message translates to:
-  /// **'192.168.1.50, 100.x.y.z, or hermes-machine.tailnet.ts.net'**
-  String get example_host_hint;
-
   /// No description provided for @example_profile_prefix_hint_full.
   ///
   /// In en, this message translates to:
@@ -3680,18 +3312,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{unlinkedSessions} chats stayed in local Spaces and can be retried safely.'**
   String chats_stayed_in_local_spaces(Object unlinkedSessions);
-
-  /// No description provided for @model_recommended.
-  ///
-  /// In en, this message translates to:
-  /// **'{provider} • Recommended: small and inexpensive'**
-  String model_recommended(Object provider);
-
-  /// No description provided for @session_meta.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} msgs • {model} • {time}'**
-  String session_meta(Object count, Object model, Object time);
 
   /// No description provided for @model_scope_label.
   ///
@@ -4005,12 +3625,6 @@ abstract class AppLocalizations {
   /// **'restore'**
   String get action_restore;
 
-  /// No description provided for @action_delete.
-  ///
-  /// In en, this message translates to:
-  /// **'delete'**
-  String get action_delete;
-
   /// No description provided for @migrate.
   ///
   /// In en, this message translates to:
@@ -4040,12 +3654,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Earlier'**
   String get date_earlier;
-
-  /// No description provided for @nav_home.
-  ///
-  /// In en, this message translates to:
-  /// **'Home'**
-  String get nav_home;
 
   /// No description provided for @nav_more.
   ///
@@ -4190,12 +3798,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Secret value'**
   String get secret_value;
-
-  /// No description provided for @attached_file.
-  ///
-  /// In en, this message translates to:
-  /// **'Attached file'**
-  String get attached_file;
 
   /// No description provided for @usage_title.
   ///
@@ -4389,12 +3991,6 @@ abstract class AppLocalizations {
   /// **'Pinned on this device'**
   String get pinned_on_this_device;
 
-  /// No description provided for @could_not_save_chat_pin.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not save chat pin on this device'**
-  String get could_not_save_chat_pin;
-
   /// No description provided for @live_turn_following.
   ///
   /// In en, this message translates to:
@@ -4508,12 +4104,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Automatic'**
   String get group_routing_auto;
-
-  /// No description provided for @group_room_settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Room settings'**
-  String get group_room_settings;
 
   /// No description provided for @group_info.
   ///
@@ -5253,12 +4843,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Archived'**
   String get user_todo_archived;
-
-  /// No description provided for @user_todo_remaining.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} more'**
-  String user_todo_remaining(int count);
 
   /// No description provided for @user_todo_status_open.
   ///

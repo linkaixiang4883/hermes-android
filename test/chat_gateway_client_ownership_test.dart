@@ -18,18 +18,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/screens/chat_screen.dart';
-import 'package:hermes_android/core/screens/session_list_screen.dart';
 import 'package:hermes_android/core/screens/workspace_screen.dart';
 import 'package:hermes_android/core/services/connection_manager.dart';
 import 'package:hermes_android/core/services/desktop_gateway_client.dart';
 import 'package:hermes_android/core/services/gateway_client_registry.dart';
-import 'package:hermes_android/core/services/gateway_turn_application_controller.dart';
 import 'package:hermes_android/core/models/projects_tree_overview.dart';
 import 'package:hermes_android/core/widgets/chat_context_header.dart';
 import 'package:hermes_android/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/inert_turn_application_session.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -167,51 +164,6 @@ void main() {
           'the screen built is a client the screen closes',
     );
     expect(client.connectionListenerCount, 0);
-  });
-
-  testWidgets('the workspace shell inherits the gateway registry', (
-    tester,
-  ) async {
-    final controller = GatewayTurnApplicationController(
-      sessionFactory: (_) => InertTurnApplicationSession(),
-    );
-    addTearDown(controller.close);
-    final registry = GatewayClientRegistry();
-    addTearDown(registry.close);
-    final connection = _connection();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: SessionListScreen(
-          connection: connection,
-          turnApplicationController: controller,
-          gatewayRegistry: registry,
-        ),
-      ),
-    );
-    await tester.pump();
-
-    final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold).first);
-    scaffold.openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    await tester.tap(find.byKey(const Key('open-workspace')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    final workspace = tester.widget<WorkspaceScreen>(
-      find.byType(WorkspaceScreen),
-    );
-    expect(
-      workspace.gatewayRegistry,
-      same(registry),
-      reason:
-          'Home opens chats itself; without the registry they would each build '
-          'a private socket against the same connection',
-    );
   });
 
   testWidgets('the default chat route carries the gateway registry', (

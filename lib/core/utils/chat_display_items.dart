@@ -3,6 +3,7 @@ import '../models/gateway_insight.dart';
 import '../models/message_attachment.dart';
 import 'message_content.dart';
 import 'skill_scaffold.dart';
+import 'system_event.dart';
 
 /// Assistant reasoning rendered as its own collapsible item in the chat list.
 class ChatReasoningItem {
@@ -27,7 +28,7 @@ class ChatReasoningItem {
 /// Project a raw Hermes message list into the heterogeneous list the chat
 /// screen renders.
 ///
-/// The result mixes four item kinds, in the order the conversation produced
+/// The result mixes five item kinds, in the order the conversation produced
 /// them:
 ///
 /// - `Map<String, dynamic>` — a user or assistant bubble, carrying
@@ -36,6 +37,7 @@ class ChatReasoningItem {
 /// - `List<GatewayToolActivity>` — consecutive tool results collapsed into one
 ///   activity card;
 /// - [ChatReasoningItem] — assistant reasoning, emitted before its bubble;
+/// - [SystemEvent] — server-injected background/goal/async scaffolding;
 /// - `GatewaySubagentActivity` list and [GatewayNotice] — appended last.
 ///
 /// Tool results are matched positionally against [toolActivities]: stored tool
@@ -48,6 +50,7 @@ List<dynamic> buildChatDisplayItems({
   List<GatewaySubagentActivity> subagentActivities = const [],
   List<GatewayNotice> notices = const [],
   bool verbose = false,
+
   /// V3-style quiet mode: hide tool/reasoning/subagent/notice cards from the
   /// transcript while keeping human and assistant prose plus MEDIA cards.
   /// Defaults to false so existing pure-model tests keep their explicit
@@ -85,16 +88,25 @@ List<dynamic> buildChatDisplayItems({
         ? extractAttachmentContent(msg['content'])
         : null;
     final displayContent = invocation ?? extracted?.text ?? content;
+    final systemEvent = role == 'user'
+        ? SystemEvent.parse(
+            content: content,
+            identity: msg['id']?.toString() ?? 'message-${content.hashCode}',
+          )
+        : null;
+    if (systemEvent != null) {
+      flushToolGroup();
+      displayItems.add(systemEvent);
+      continue;
+    }
     final attachments = <MessageAttachmentRef>[
       ..._metadataAttachments(msg),
       ...?extracted?.attachments,
     ];
-    final uniqueAttachments = _dedupeAttachments(attachments);
+    final uniqueAttachments = dedupeAttachments(attachments);
     final reasoning = msg['_gateway_reasoning']?.toString() ?? '';
     final hasReasoning = role == 'assistant' && reasoning.trim().isNotEmpty;
-    if (displayContent.isEmpty &&
-        uniqueAttachments.isEmpty &&
-        !hasReasoning) {
+    if (displayContent.isEmpty && uniqueAttachments.isEmpty && !hasReasoning) {
       continue;
     }
 
@@ -129,13 +141,40 @@ List<dynamic> buildChatDisplayItems({
 
   // Tools from gateway events that arrived during streaming but were never
   // matched to a stored message — show them as a trailing card.
-  if (showActivity && toolQueue.isNotEmpty) displayItems.add(toolQueue.toList());
+  if (showActivity && toolQueue.isNotEmpty) {
+    displayItems.add(toolQueue.toList());
+  }
   if (showActivity && subagentActivities.isNotEmpty) {
     displayItems.add(List<GatewaySubagentActivity>.from(subagentActivities));
   }
-  if (showActivity) displayItems.addAll(notices);
+  if (showActivity) {
+    displayItems.addAll(notices);
+  }
 
   return displayItems;
+}
+
+/// Text a transcript row should contribute to a bubble or an export.
+///
+/// This is the single projection used outside the bubble list as well: hidden
+/// dashboard scaffolding is omitted, and a stored `/skill` turn is reduced to
+/// the command the user typed instead of exporting the full skill body.
+String? chatDisplayTextForRow(Map<String, dynamic> row) {
+  if (row['display_kind'] == 'hidden') return null;
+  final rawRole = (row['role'] as String?) ?? 'assistant';
+  final role = rawRole == 'agent' ? 'assistant' : rawRole;
+  if (role != 'user' && role != 'assistant') return null;
+  final content =
+      (row['_display_content'] as String?) ??
+      stripToolResultText(messageContentToText(row['content']));
+  if (role == 'user' &&
+      SystemEvent.parse(content: content, identity: '') != null) {
+    // Injected scaffolding is not the user's prose; export it as a system
+    // event card, not under the "You" heading.
+    return null;
+  }
+  final invocation = role == 'user' ? skillInvocationText(content) : null;
+  return invocation ?? content;
 }
 
 /// Index of the newest chat message row in [items].
@@ -150,16 +189,4 @@ List<MessageAttachmentRef> _metadataAttachments(Map<String, dynamic> msg) {
   final raw = msg['_display_attachments'];
   if (raw is! List) return const [];
   return raw.whereType<MessageAttachmentRef>().toList(growable: false);
-}
-
-List<MessageAttachmentRef> _dedupeAttachments(
-  List<MessageAttachmentRef> attachments,
-) {
-  final seen = <String>{};
-  final result = <MessageAttachmentRef>[];
-  for (final attachment in attachments) {
-    final key = '${attachment.kind.name}\u0000${attachment.path}';
-    if (seen.add(key)) result.add(attachment);
-  }
-  return result;
 }

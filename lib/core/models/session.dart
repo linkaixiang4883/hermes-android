@@ -97,6 +97,26 @@ class Session {
     profile: profile,
   );
 
+  /// Returns this row with a server-confirmed title.
+  Session withTitle(String title) => Session(
+    id: id,
+    title: title,
+    model: model,
+    source: source,
+    messageCount: messageCount,
+    isActive: isActive,
+    preview: preview,
+    startedAt: startedAt,
+    endedAt: endedAt,
+    lastActive: lastActive,
+    pinned: pinned,
+    pinKnown: pinKnown,
+    lineageRootId: lineageRootId,
+    archived: archived,
+    isLocalDraft: isLocalDraft,
+    profile: profile,
+  );
+
   /// Returns this row with the server-confirmed archive flag.
   Session withArchived(bool archived) => Session(
     id: id,

@@ -108,22 +108,6 @@ class LiveProcess {
   }
 }
 
-class LiveWorkSnapshot {
-  final List<LiveSubagent> subagents;
-  final List<LiveProcess> processes;
-  final DateTime fetchedAt;
-  final bool stale;
-
-  const LiveWorkSnapshot({
-    this.subagents = const [],
-    this.processes = const [],
-    required this.fetchedAt,
-    this.stale = false,
-  });
-
-  bool get hasWork => subagents.isNotEmpty || processes.isNotEmpty;
-}
-
 bool _terminalStatus(String status) {
   final normalized = status.trim().toLowerCase();
   return normalized == 'completed' ||

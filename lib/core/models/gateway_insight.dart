@@ -254,8 +254,6 @@ class GatewaySubagentActivity {
   final String? model;
   final String? detail;
   final GatewaySubagentPhase phase;
-  final int? taskIndex;
-  final int? taskCount;
 
   const GatewaySubagentActivity({
     required this.id,
@@ -263,8 +261,6 @@ class GatewaySubagentActivity {
     required this.phase,
     this.model,
     this.detail,
-    this.taskIndex,
-    this.taskCount,
   });
 
   bool get isComplete => phase == GatewaySubagentPhase.completed;
@@ -276,8 +272,6 @@ class GatewaySubagentActivity {
       phase: next.phase,
       model: next.model ?? model,
       detail: next.detail ?? detail,
-      taskIndex: next.taskIndex ?? taskIndex,
-      taskCount: next.taskCount ?? taskCount,
     );
   }
 
@@ -305,8 +299,6 @@ class GatewaySubagentActivity {
       goal: goal,
       model: GatewayNotice.safeLine(data['model']?.toString(), 120),
       detail: detail,
-      taskIndex: (data['task_index'] as num?)?.toInt(),
-      taskCount: (data['task_count'] as num?)?.toInt(),
       phase: switch (eventType) {
         'subagent.spawn_requested' => GatewaySubagentPhase.requested,
         'subagent.thinking' => GatewaySubagentPhase.thinking,

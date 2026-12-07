@@ -7,9 +7,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/io.dart';
 
 import '../models/slash_command.dart';
+import 'gateway_wire_profile.dart';
+
+export 'gateway_wire_profile.dart'
+    show GatewayWireProfile, wireProfileFromReady;
 
 Object? _deepFreezeJson(Object? value) {
   if (value is Map) {
@@ -149,14 +154,20 @@ class RemoteFileAttachment {
 
 /// Gateway-side image reference returned by `image.attach_bytes`.
 ///
-/// This is staging, not delivery: the returned [path] must be included in the
-/// following `prompt.submit` as `attachments: [{path, mime}]`.
+/// This is staging, not delivery: the legacy dashboard stores the image in the
+/// session's `attached_images` queue, which the following text-only
+/// `prompt.submit` consumes. Canonical turn recovery uses its own versioned
+/// manifest; the legacy submit must not carry an `attachments` field.
 class RemoteImageAttachment {
   final String name;
   final String path;
   final String? mime;
 
-  const RemoteImageAttachment({required this.name, required this.path, this.mime});
+  const RemoteImageAttachment({
+    required this.name,
+    required this.path,
+    this.mime,
+  });
 }
 
 /// Both identities minted by the stock Hermes `session.create` contract.
@@ -167,9 +178,16 @@ class CreatedGatewaySession {
   final String runtimeSessionId;
   final String storedSessionId;
 
+  /// Authority mutation fence returned by `session.create`. Legacy gateways
+  /// do not return these; zero means unknown/not applicable.
+  final int revision;
+  final int executionGeneration;
+
   const CreatedGatewaySession({
     required this.runtimeSessionId,
     required this.storedSessionId,
+    this.revision = 0,
+    this.executionGeneration = 0,
   });
 }
 
@@ -185,6 +203,15 @@ class ResumedGatewaySession {
   final Map<String, dynamic>? inflight;
   final List<dynamic> openRequests;
 
+  /// Authority live prompts returned by `session.resume`. They are not
+  /// server→client JSON-RPC requests: each entry names a `prompt_id` and is
+  /// answered through `approval.respond` / `clarify.respond`.
+  final List<dynamic> prompts;
+
+  /// Authority mutation fence returned by `session.resume`.
+  final int revision;
+  final int executionGeneration;
+
   /// `info` from the attach payload (`SessionLiveInfo`): model, yolo,
   /// approval_mode, cwd… Exposed so a screen can show session controls the
   /// gateway already answered instead of issuing another RPC.
@@ -196,6 +223,9 @@ class ResumedGatewaySession {
     this.status,
     this.inflight,
     this.openRequests = const [],
+    this.prompts = const [],
+    this.revision = 0,
+    this.executionGeneration = 0,
     this.info = const {},
   });
 }
@@ -219,6 +249,13 @@ class GatewayServerRequest {
   final bool Function(int code, String message) _fail;
   bool _settled = false;
 
+  /// True when this object represents an authority live prompt rather than a
+  /// server→client JSON-RPC request. Authority prompts are answered through
+  /// `approval.respond` / `clarify.respond`, never with a JSON-RPC result frame.
+  final bool authority;
+  final String? promptId;
+  final int? executionGeneration;
+
   GatewayServerRequest._({
     required this.id,
     required this.method,
@@ -226,7 +263,34 @@ class GatewayServerRequest {
     required this.replayed,
     required this._respond,
     required this._fail,
+    this.authority = false,
+    this.promptId,
+    this.executionGeneration,
   });
+
+  /// Builds the registry-facing object for an authority `approval.request` or
+  /// `clarify.request` event. The callback is supplied by the gateway client
+  /// and sends the canonical response method; [fail] is a no-op because these
+  /// events have no JSON-RPC request id to fail.
+  factory GatewayServerRequest.authority({
+    required String promptId,
+    required String method,
+    required Map<String, dynamic> params,
+    required int executionGeneration,
+    required bool Function(Map<String, dynamic> result) respond,
+  }) {
+    return GatewayServerRequest._(
+      id: promptId,
+      method: method,
+      params: Map<String, dynamic>.from(params),
+      replayed: false,
+      respond: respond,
+      fail: (_, _) => false,
+      authority: true,
+      promptId: promptId,
+      executionGeneration: executionGeneration,
+    );
+  }
 
   bool respond(Map<String, dynamic> result) {
     if (_settled) return false;
@@ -328,6 +392,23 @@ class WsClient {
   JsonRpcError? _gatewayReadyFailure;
   bool _serverRequestsAdvertised = false;
 
+  /// The wire profile fixed by this socket's first `gateway.ready` frame.
+  ///
+  /// It is deliberately socket-scoped: a reconnect must re-learn the profile
+  /// from the new greeting, and a deliberate [close] resets it to legacy.
+  GatewayWireProfile _wireProfile = GatewayWireProfile.legacyDashboard;
+
+  /// Last profile learned on this client. A reconnect reuses it until the new
+  /// socket's greeting arrives, so the first resume on the replacement socket
+  /// cannot briefly fall back to legacy parameters. A deliberate [close]
+  /// clears it.
+  GatewayWireProfile? _lastKnownWireProfile;
+
+  /// Latest `execution_generation` seen for a runtime session. Updated from
+  /// resume/create, `prompt.submit` receipts, and turn events; cleared with the
+  /// socket because generations belong to the gateway process that issued them.
+  final Map<String, int> _executionGenerations = {};
+
   /// Global stream listener (receives all untargeted events).
   StreamCallback? onStreamEvent;
   ServerRequestCallback? onServerRequest;
@@ -413,6 +494,8 @@ class WsClient {
     _gatewayReadyCanonical = null;
     _gatewayReadyFailure = null;
     _serverRequestsAdvertised = false;
+    _wireProfile = _lastKnownWireProfile ?? GatewayWireProfile.legacyDashboard;
+    _executionGenerations.clear();
     final readyCompleter = Completer<Map<String, dynamic>>();
     _gatewayReadyCompleter = readyCompleter;
     // A transport can close before a caller starts waiting for gateway.ready.
@@ -492,6 +575,8 @@ class WsClient {
     _gatewayReadyFailure = closeError;
     _gatewayReadyFrame = null;
     _gatewayReadyCanonical = null;
+    _wireProfile = _lastKnownWireProfile ?? GatewayWireProfile.legacyDashboard;
+    _executionGenerations.clear();
     final ready = _gatewayReadyCompleter;
     if (ready != null && !ready.isCompleted) {
       ready.completeError(closeError);
@@ -669,6 +754,11 @@ class WsClient {
         }
         final event = parseGatewayEvent(params);
         if (event != null) {
+          final rawGeneration = event.data['execution_generation'];
+          final eventSessionId = event.sessionId;
+          if (eventSessionId != null && rawGeneration is num) {
+            _executionGenerations[eventSessionId] = rawGeneration.toInt();
+          }
           final sessionId = event.sessionId;
           if (sessionId != null &&
               event.seq != null &&
@@ -799,6 +889,8 @@ class WsClient {
     if (pinned == null) {
       _gatewayReadyCanonical = canonical;
       _gatewayReadyFrame = frame;
+      _wireProfile = wireProfileFromReady(frame);
+      _lastKnownWireProfile = _wireProfile;
       // The greeting names the gateway process's seq numbering. Adopt it here,
       // on the frame this socket is pinned to, before the replay fetch decides
       // what to ask for.
@@ -1329,7 +1421,6 @@ class WsClient {
     required String sessionId,
     required StreamCallback onEvent,
     void Function()? onSent,
-    List<Map<String, String>> attachments = const [],
     Duration timeout = const Duration(minutes: 10),
   }) async {
     final completion = Completer<void>();
@@ -1381,11 +1472,16 @@ class WsClient {
     });
 
     try {
-      final response = await send('prompt.submit', {
+      final params = <String, dynamic>{
         'session_id': sessionId,
         'text': message,
-        if (attachments.isNotEmpty) 'attachments': attachments,
-      }, onSent: onSent);
+      };
+      if (_wireProfile == GatewayWireProfile.authority) {
+        // The authority admitter keys the admission on submission_id; without
+        // it the RPC is rejected as invalid_params before the turn starts.
+        params['submission_id'] = const Uuid().v4();
+      }
+      final response = await send('prompt.submit', params, onSent: onSent);
       final error = response['error'];
       if (error != null) {
         throw _gatewayResponseError(
@@ -1393,6 +1489,13 @@ class WsClient {
           error,
           fallbackMessage: 'Unknown error',
         );
+      }
+      final receipt = response['result'];
+      if (receipt is Map) {
+        final rawGeneration = receipt['execution_generation'];
+        if (rawGeneration is num) {
+          _executionGenerations[sessionId] = rawGeneration.toInt();
+        }
       }
       await terminalFuture;
     } finally {
@@ -1407,8 +1510,23 @@ class WsClient {
   }
 
   /// Cooperatively interrupts the active turn for one gateway session.
-  Future<void> interruptSession(String sessionId) async {
-    final response = await send('session.interrupt', {'session_id': sessionId});
+  ///
+  /// Authority rejects an interrupt without the latest `execution_generation`;
+  /// legacy must not receive the field at all.
+  Future<void> interruptSession(
+    String sessionId, {
+    int? executionGeneration,
+  }) async {
+    final params = <String, dynamic>{'session_id': sessionId};
+    if (_wireProfile == GatewayWireProfile.authority) {
+      if (executionGeneration == null) {
+        throw StateError(
+          'authority interrupt needs the latest execution_generation',
+        );
+      }
+      params['execution_generation'] = executionGeneration;
+    }
+    final response = await send('session.interrupt', params);
     final error = response['error'];
     if (error != null) {
       throw _gatewayResponseError(
@@ -1552,7 +1670,8 @@ class WsClient {
       // the attach RPC itself exceed the request deadline.
       'omit_messages': true,
       'defer_history': true,
-      'inline_images': false,
+      if (_wireProfile == GatewayWireProfile.legacyDashboard)
+        'inline_images': false,
     });
     if (result['error'] != null) {
       throw _gatewayResponseError(
@@ -1575,6 +1694,12 @@ class WsClient {
       );
     }
     final rawInflight = payload['inflight'];
+    final revision = (payload['revision'] as num?)?.toInt() ?? 0;
+    final executionGeneration =
+        (payload['execution_generation'] as num?)?.toInt() ?? 0;
+    if (executionGeneration > 0) {
+      _executionGenerations[runtimeSessionId] = executionGeneration;
+    }
     return ResumedGatewaySession(
       runtimeSessionId: runtimeSessionId,
       running: payload['running'] as bool?,
@@ -1585,6 +1710,11 @@ class WsClient {
       openRequests: payload['open_requests'] is List
           ? List<dynamic>.from(payload['open_requests'] as List)
           : const [],
+      prompts: payload['prompts'] is List
+          ? List<dynamic>.from(payload['prompts'] as List)
+          : const [],
+      revision: revision,
+      executionGeneration: executionGeneration,
       info: payload['info'] is Map
           ? Map<String, dynamic>.from(payload['info'] as Map)
           : const {},
@@ -1596,7 +1726,37 @@ class WsClient {
     return (await resumeSessionDetails(sessionId)).runtimeSessionId;
   }
 
-  Future<void> setSessionTitle(String sessionId, String title) async {
+  /// Renames a session and returns the new authority revision, when the
+  /// gateway is an authority listener.
+  ///
+  /// Legacy keeps using `session.title`; authority has no such handler and
+  /// requires `session.mutate` with the current revision fence.
+  Future<int?> setSessionTitle(
+    String sessionId,
+    String title, {
+    int? expectedRevision,
+    String? requestId,
+  }) async {
+    if (_wireProfile == GatewayWireProfile.authority) {
+      final response = await send('session.mutate', {
+        'session_id': sessionId,
+        'request_id': requestId ?? const Uuid().v4(),
+        'expected_revision': expectedRevision ?? 0,
+        'operation': 'rename',
+        'payload': {'title': title},
+      }, includeProfile: false);
+      final error = response['error'];
+      if (error != null) {
+        throw _gatewayResponseError(
+          'session.mutate',
+          error,
+          fallbackMessage: 'Could not rename session',
+        );
+      }
+      final result = response['result'];
+      final revision = result is Map ? result['revision'] : null;
+      return revision is num ? revision.toInt() : null;
+    }
     final response = await send('session.title', {
       'session_id': sessionId,
       'title': title,
@@ -1609,6 +1769,7 @@ class WsClient {
         fallbackMessage: 'Could not rename session',
       );
     }
+    return null;
   }
 
   Future<Map<String, dynamic>> branchSession(
@@ -1684,11 +1845,17 @@ class WsClient {
     }
     final result = response['result'];
     if (result is! Map<String, dynamic> || result['attached'] != true) {
-      throw JsonRpcError('image.attach_bytes', 'Gateway did not attach the image');
+      throw JsonRpcError(
+        'image.attach_bytes',
+        'Gateway did not attach the image',
+      );
     }
     final path = result['path']?.toString() ?? '';
     if (path.isEmpty) {
-      throw JsonRpcError('image.attach_bytes', 'Gateway returned no image path');
+      throw JsonRpcError(
+        'image.attach_bytes',
+        'Gateway returned no image path',
+      );
     }
     return RemoteImageAttachment(
       name: result['name']?.toString() ?? filename ?? path.split('/').last,
@@ -1812,7 +1979,15 @@ class WsClient {
       params['hidden'] = true;
     }
     if (idempotencyKey != null && idempotencyKey.trim().isNotEmpty) {
-      params['idempotency_key'] = idempotencyKey.trim();
+      final key = idempotencyKey.trim();
+      if (_wireProfile == GatewayWireProfile.authority) {
+        params['request_id'] = key;
+      } else {
+        params['idempotency_key'] = key;
+      }
+    }
+    if (_wireProfile == GatewayWireProfile.authority) {
+      params['source'] = 'cli';
     }
     final result = await send('session.create', params);
     if (result['error'] != null) {
@@ -1835,9 +2010,17 @@ class WsClient {
         'Gateway returned incomplete session identities',
       );
     }
+    final revision = (payload['revision'] as num?)?.toInt() ?? 0;
+    final executionGeneration =
+        (payload['execution_generation'] as num?)?.toInt() ?? 0;
+    if (executionGeneration > 0) {
+      _executionGenerations[runtimeSessionId] = executionGeneration;
+    }
     return CreatedGatewaySession(
       runtimeSessionId: runtimeSessionId,
       storedSessionId: storedSessionId,
+      revision: revision,
+      executionGeneration: executionGeneration,
     );
   }
 
@@ -1987,6 +2170,13 @@ class WsClient {
 
   bool get isConnected => _connected;
 
+  /// The wire profile fixed by the current socket's `gateway.ready` frame.
+  GatewayWireProfile get wireProfile => _wireProfile;
+
+  /// Latest authority generation for [sessionId], if one has been observed.
+  int? executionGenerationFor(String sessionId) =>
+      _executionGenerations[sessionId];
+
   /// Close the connection.
   void close() {
     // A deliberate teardown is the one disconnect that means "start over": a
@@ -2001,6 +2191,8 @@ class WsClient {
     // Rounds still in flight belong to the socket being torn down: their
     // completion must not flush parked frames into the closed client.
     _replayGeneration++;
+    _wireProfile = GatewayWireProfile.legacyDashboard;
+    _lastKnownWireProfile = null;
     if (!_connected && _channel == null) return;
     final generation = _connectionGeneration;
     final channel = _channel;

@@ -1,7 +1,7 @@
 /// The More destination pane.
 ///
-/// The fourth top-level destination of the validated navigation
-/// (Home / Projects / Activity / More). Phase 0 of
+/// The fifth top-level destination of the validated navigation
+/// (Chats / Crons / Projects / Activity / More). Phase 0 of
 /// `docs/ANDROID_DAILY_DRIVER_ROADMAP.md` requires the shell to expose every
 /// capability instead of hiding it in a drawer, and requires an embedded
 /// Dashboard fallback entry so no capability is blocked while the native UX
@@ -9,9 +9,8 @@
 ///
 /// Two rules drive this file:
 ///
-/// 1. **Never hide a capability.** A surface that is not built yet is listed
-///    as `Coming next`, and a surface the server cannot serve is listed as
-///    disabled *with a precise reason* — never removed from the list.
+/// 1. **Never hide a capability.** A surface the server cannot serve is listed
+///    as disabled *with a precise reason* — never removed from the list.
 /// 2. **Explain, do not crash.** Availability is data, so tests can assert it
 ///    without pumping a widget, and the pane simply renders it.
 library;
@@ -28,9 +27,6 @@ import '../models/plugin_capability.dart';
 enum MoreEntryAvailability {
   /// Usable now.
   available,
-
-  /// Native surface not implemented yet; listed so it stays discoverable.
-  comingSoon,
 
   /// The connected Hermes instance cannot serve it (for example: no
   /// reachable dashboard). Disabled with an explanation, never hidden.
@@ -347,12 +343,6 @@ class _MoreEntryCard extends StatelessWidget {
                           color: titleColor,
                         ),
                       ),
-                      if (entry.availability ==
-                          MoreEntryAvailability.comingSoon)
-                        StatusChip(
-                          status: HermesStatus.idle,
-                          label: context.l10n.coming_next,
-                        ),
                     ],
                   ),
                   const SizedBox(height: HermesSpacing.xs),

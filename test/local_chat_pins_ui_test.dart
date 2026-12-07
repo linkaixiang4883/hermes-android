@@ -1,22 +1,15 @@
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hermes_android/core/models/connection.dart';
 import 'package:hermes_android/core/models/session.dart';
-import 'package:hermes_android/core/screens/session_list_screen.dart';
 import 'package:hermes_android/core/screens/workspace_sessions_screen.dart';
-import 'package:hermes_android/core/services/gateway_turn_application_controller.dart';
 import 'package:hermes_android/core/services/local_chat_pin_store.dart';
 import 'package:hermes_android/core/theme/hermes_theme.dart';
 import 'package:hermes_android/core/widgets/hermes_components.dart';
 import 'package:hermes_android/core/widgets/hermes_shell.dart';
 import 'package:hermes_android/l10n/app_localizations.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/inert_turn_application_session.dart';
 
 const _now = 1750000000.0;
 
@@ -31,17 +24,6 @@ Session _session(String id, String title, {double activity = _now}) => Session(
   startedAt: activity,
   lastActive: activity,
 );
-
-Map<String, dynamic> _row(String id, String title) => {
-  'id': id,
-  'title': title,
-  'model': 'test',
-  'source': 'gateway',
-  'message_count': 1,
-  'preview': '',
-  'started_at': _now,
-  'last_active': _now,
-};
 
 MaterialApp _app(Widget child) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -194,119 +176,6 @@ void main() {
     await tester.tap(find.text('Unpin on this device'));
     await tester.pumpAndSettle();
     expect(await store.load(), isEmpty);
-  });
-
-  testWidgets('legacy Chats keeps an old local pin above newer paged chats', (
-    tester,
-  ) async {
-    var refreshed = false;
-    final requests = <String>[];
-    final httpClient = MockClient((request) async {
-      requests.add('${request.method} ${request.url}');
-      if (request.url.path == '/health') return http.Response('{}', 200);
-      if (request.url.path == '/api/sessions') {
-        if (request.url.queryParameters['title'] == 'Older chat') {
-          return http.Response(
-            jsonEncode({
-              'data': [_row('old', 'Older chat')],
-            }),
-            200,
-          );
-        }
-        final offset = request.url.queryParameters['offset'];
-        if (offset == null) return http.Response('{"data":[]}', 200);
-        final rows = offset == '0'
-            ? refreshed
-                  ? [_row('recent', 'Recent chat'), _row('new', 'Newest chat')]
-                  : [_row('old', 'Older chat'), _row('recent', 'Recent chat')]
-            : <Map<String, dynamic>>[];
-        return http.Response(
-          jsonEncode({'data': rows, 'has_more': false}),
-          200,
-        );
-      }
-      if (request.url.path == '/api/sessions/old') {
-        if (request.method == 'DELETE') return http.Response('', 204);
-        return http.Response(
-          jsonEncode({'session': _row('old', 'Older chat')}),
-          200,
-        );
-      }
-      return http.Response('unexpected request', 404);
-    });
-    final controller = GatewayTurnApplicationController(
-      sessionFactory: (_) => InertTurnApplicationSession(),
-    );
-    addTearDown(controller.close);
-    final connection = SavedConnection(
-      id: 'legacy',
-      label: 'Local Gateway',
-      host: 'fixture.test',
-      port: 8642,
-      apiKey: 'test-key',
-    );
-    Widget screen() => SessionListScreen(
-      connection: connection,
-      turnApplicationController: controller,
-      testHttpClient: httpClient,
-      testSessionPageSize: 2,
-    );
-    await tester.pumpWidget(_app(screen()));
-    await tester.pumpAndSettle();
-    final oldTile = find.ancestor(
-      of: find.text('Older chat'),
-      matching: find.byType(ListTile),
-    );
-    await tester.tap(
-      find.descendant(
-        of: oldTile,
-        matching: find.byType(PopupMenuButton<String>),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pin on this device').last);
-    await tester.pumpAndSettle();
-
-    final prefs = await SharedPreferences.getInstance();
-    expect(await LocalChatPinStore(prefs, connectionId: 'legacy').load(), [
-      'old',
-    ]);
-    refreshed = true;
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(_app(screen()));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Older chat'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Older chat')).dy,
-      lessThan(tester.getTopLeft(find.text('Recent chat')).dy),
-    );
-    expect(requests.any((r) => r.contains('/api/sessions/old')), isTrue);
-    expect(
-      requests.every((r) => r.startsWith('GET ')),
-      isTrue,
-      reason: 'pinning must not PATCH the remote session',
-    );
-    final pinnedTile = find.ancestor(
-      of: find.text('Older chat'),
-      matching: find.byType(ListTile),
-    );
-    await tester.tap(
-      find.descendant(
-        of: pinnedTile,
-        matching: find.byType(PopupMenuButton<String>),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
-    expect(
-      await LocalChatPinStore(prefs, connectionId: 'legacy').load(),
-      isEmpty,
-    );
-    expect(find.text('Older chat'), findsNothing);
   });
 
   testWidgets('server pin calls the callback and keeps device pins empty', (

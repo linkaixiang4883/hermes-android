@@ -1,4 +1,5 @@
 import 'message_content.dart';
+import 'system_event.dart';
 
 /// Newest-page size for the chat transcript.
 ///
@@ -28,7 +29,45 @@ bool chatHistoryRowIsProse(Map<String, dynamic> row) {
   final text = display is String && display.trim().isNotEmpty
       ? display
       : messageContentToText(row['content']);
+  if (role == 'user' &&
+      SystemEvent.parse(content: text, identity: '') != null) {
+    // Injected background/goal scaffolding renders as a system card, not the
+    // human prompt; it must not satisfy the "one user row" paging heuristic.
+    return false;
+  }
   return text.trim().isNotEmpty;
+}
+
+/// Merge an older transcript page with the rows already on screen.
+///
+/// The merge preserves the paging contract: rows with durable ids are sorted
+/// ascending; id-less optimistic rows are appended in their input order.
+List<Map<String, dynamic>> mergeChatHistoryRows(
+  Iterable<Map<String, dynamic>> older,
+  Iterable<Map<String, dynamic>> current,
+) {
+  final byId = <Object, Map<String, dynamic>>{};
+  final withoutId = <Map<String, dynamic>>[];
+  for (final row in [...older, ...current]) {
+    final id = row['id'];
+    if (id == null) {
+      withoutId.add(row);
+    } else {
+      // Newer copy wins when offset drift made two pages overlap.
+      byId[id] = row;
+    }
+  }
+
+  final sorted = byId.values.toList()
+    ..sort((a, b) {
+      final aId = a['id'];
+      final bId = b['id'];
+      if (aId is int && bId is int) return aId.compareTo(bId);
+      return 0;
+    });
+  // Optimistic/live rows have no durable id and belong after the transcript;
+  // their relative input order is preserved.
+  return <Map<String, dynamic>>[...sorted, ...withoutId];
 }
 
 /// Loads the newest transcript page and, while it is too tool-heavy, pages
@@ -65,26 +104,10 @@ Future<List<Map<String, dynamic>>> loadRecentChatHistory({
     offset += page.length;
   }
 
-  final byId = <Object, Map<String, dynamic>>{};
-  final withoutId = <Map<String, dynamic>>[];
-  for (final page in pages.reversed) {
-    for (final row in page) {
-      final id = row['id'];
-      if (id == null) {
-        withoutId.add(row);
-      } else {
-        // Newer copy wins when offset drift made two pages overlap.
-        byId[id] = row;
-      }
-    }
-  }
-
-  final merged = <Map<String, dynamic>>[...withoutId, ...byId.values];
-  merged.sort((a, b) {
-    final aId = a['id'];
-    final bId = b['id'];
-    if (aId is int && bId is int) return aId.compareTo(bId);
-    return 0;
-  });
+  final merged = mergeChatHistoryRows(
+    pages.reversed.expand((page) => page),
+    const <Map<String, dynamic>>[],
+  );
+  // Keep the function's return shape stable; the helper owns the merge rule.
   return merged;
 }

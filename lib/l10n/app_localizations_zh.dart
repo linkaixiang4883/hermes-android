@@ -13,25 +13,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '一次性问题。将在 72 小时后自动归档；任何值得保留的内容都会被记住。';
 
   @override
-  String get ai_full_text => 'AI + 全文';
-
-  @override
-  String get ai_search_model => 'AI 搜索模型';
-
-  @override
-  String ai_searched_for(Object aiRewrittenQuery) {
-    return 'AI 已搜索：$aiRewrittenQuery';
-  }
-
-  @override
   String get ai_assisted_filing => 'AI 辅助归档';
-
-  @override
-  String get api_key => 'API 密钥';
-
-  @override
-  String get api_server_key_from_hermes_env =>
-      '来自 ~/.hermes/.env 的 API_SERVER_KEY';
 
   @override
   String get active => '活跃';
@@ -70,9 +52,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get all_chats => '所有聊天';
-
-  @override
-  String get all_stored_message_content => '所有已存储的消息内容';
 
   @override
   String get allow_for_this_session => '本次会话允许';
@@ -128,9 +107,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get artifacts_attachments_and_generated_media => '构件、附件和生成的内容';
 
   @override
-  String get ask_ai_to_find_a_conversation => '让 AI 查找对话';
-
-  @override
   String get assets => '资产';
 
   @override
@@ -174,6 +150,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get background_task_completed_description => '后台终端命令已完成。';
 
   @override
+  String get system_event_background => '后台任务';
+
+  @override
+  String get system_event_background_failed => '后台任务失败';
+
+  @override
+  String get system_event_async => '异步任务';
+
+  @override
+  String get system_event_goal_set => '目标已设置';
+
+  @override
   String get backup_restore => '备份与恢复';
 
   @override
@@ -195,12 +183,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get branch => '分支';
 
   @override
-  String get branch_chat => '分支聊天';
-
-  @override
-  String get branch_created_in_hermes_history => '已在 Hermes 历史记录中创建分支。';
-
-  @override
   String get browse_and_manage_your_hermes_agent_sessions_from_your_phone =>
       '通过手机浏览和管理你的 Hermes Agent 会话。连接至运行在本地网络上的 Hermes 仪表盘。';
 
@@ -218,17 +200,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancel_voice_input => '取消语音输入';
 
   @override
-  String cannot_reach(Object host, Object port) {
-    return '无法连接至 $host:$port。';
-  }
-
-  @override
   String cannot_reach_check_the_host_and_port(Object host, Object port) {
     return '无法连接至 $host:$port。请检查主机和端口。';
   }
-
-  @override
-  String get change_ai_search_model => '更改 AI 搜索模型';
 
   @override
   String changes_the_default_for_use_the_selector_in_a_chat(Object label) {
@@ -267,13 +241,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get check_the_connection_and_try_again => '请检查连接并重试。';
 
   @override
-  String get choose_a_small_model_to_rewrite_queries => '选择一个小模型来重写查询';
-
-  @override
-  String get choose_an_ai_search_model_before_using_ai_search =>
-      '请在使用 AI 搜索前选择一个 AI 搜索模型。';
-
-  @override
   String get choose_an_active_project_next => '接下来选择一个活动项目';
 
   @override
@@ -289,9 +256,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get choose_images => '选择图片';
 
   @override
-  String get choose_its_destination_space => '选择其目标空间';
-
-  @override
   String get clear_search => '清除搜索';
 
   @override
@@ -302,9 +266,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get code_format => '代码';
-
-  @override
-  String get coming_next => '敬请期待';
 
   @override
   String get command => '命令';
@@ -326,14 +287,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirm_passphrase => '确认密码短语';
 
   @override
-  String connecting_to(Object baseUrl) {
-    return '正在连接至 $baseUrl...';
-  }
-
-  @override
-  String get connection_issue => '连接问题';
-
-  @override
   String
   get connection_switched_the_running_reply_continues_on_the_server_and =>
       '连接已切换 — 正在进行的回复将在服务器上继续，并会自动重新附加。';
@@ -350,9 +303,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get continue_label => '继续';
 
   @override
-  String get continue_working => '继续工作';
-
-  @override
   String get conversations_in_this_project => '此项目中的对话';
 
   @override
@@ -362,23 +312,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copy_message => '复制消息';
 
   @override
-  String could_not_branch_chat(Object error) {
-    return '无法创建聊天分支：$error';
-  }
-
-  @override
-  String could_not_delete_session(Object error) {
-    return '无法删除会话：$error';
-  }
-
-  @override
   String could_not_deny_the_command(Object error) {
     return '无法拒绝该命令：$error';
-  }
-
-  @override
-  String could_not_load_ai_search_models(Object error) {
-    return '无法加载 AI 搜索模型：$error';
   }
 
   @override
@@ -390,11 +325,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String could_not_load_models_for_this_profile(Object error) {
     return '无法为该配置档案加载模型：$error';
-  }
-
-  @override
-  String could_not_load_more_chats(Object error) {
-    return '无法加载更多聊天：$error';
   }
 
   @override
@@ -476,13 +406,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '请先创建一个项目，聊天内容即可存放在其中。';
 
   @override
-  String get create_a_space_to_separate_related_conversations =>
-      '创建一个空间以区分相关的聊天。';
-
-  @override
-  String get create_branch => '创建分支';
-
-  @override
   String get credit_notifications => '额度通知';
 
   @override
@@ -548,13 +471,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String delete_from_the_remote_hermes_history_this_cannot_be_undone(
-    Object title,
-  ) {
-    return '从远程 Hermes 历史记录中删除“$title”？此操作不可撤销。';
-  }
-
-  @override
   String get delete_cron_job => '删除 Cron 任务';
 
   @override
@@ -567,9 +483,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get delete_project => '删除项目';
-
-  @override
-  String get delete_session => '删除会话？';
 
   @override
   String delete_3(Object projectName) {
@@ -758,9 +671,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get folders => '文件夹';
 
   @override
-  String get full_text => '全文';
-
-  @override
   String get gateway_api_access => '网关 API 访问';
 
   @override
@@ -827,10 +737,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hide_passphrase => '隐藏密码短语';
 
   @override
-  String get home_needs_your_recent_chats_to_know_what_deserves_your =>
-      '首页需要你最近的聊天记录来了解哪些内容值得你关注。请检查网关是否可达，然后重试。';
-
-  @override
   String get host => '主机';
 
   @override
@@ -879,11 +785,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get label => '标签';
 
   @override
-  String last_activity(Object day, Object month, Object year) {
-    return '最后活动于 $year年$month月$day日';
-  }
-
-  @override
   String last(Object lastRun) {
     return '最后运行：$lastRun';
   }
@@ -916,10 +817,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get location => '位置';
-
-  @override
-  String get make_sure_the_gateway_api_server_is_running_hermes_gateway =>
-      '请确保网关 API Server 正在运行\n(hermes gateway status)';
 
   @override
   String matches(String name, String assigned) {
@@ -982,16 +879,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get move_attachment_previous => '将附件移至上一个';
 
   @override
-  String get move_chat => '移动聊天';
-
-  @override
   String get move_conversation => '移动会话';
 
   @override
   String get move_to_project => '移动到项目';
-
-  @override
-  String get move_to_space => '移动到空间';
 
   @override
   String get moved_to_a_project => '已移动到项目';
@@ -1036,9 +927,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get new_label => '新';
 
   @override
-  String get new_chat => '新聊天';
-
-  @override
   String get new_chat_2 => '新聊天';
 
   @override
@@ -1048,9 +936,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get new_project => '新建项目';
-
-  @override
-  String get new_space => '新建空间';
 
   @override
   String next(Object nextRun) {
@@ -1072,17 +957,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get no_activity_yet => '暂无活动';
 
   @override
-  String get no_chat_is_blocked_running_or_waiting_to_be_resumed =>
-      '没有被阻塞、运行中或等待恢复的聊天。准备好后随时可以开始新聊天。';
-
-  @override
   String no_chats_in_this_project_match(Object searchQuery) {
     return '此项目中没有与“$searchQuery”匹配的聊天。';
   }
-
-  @override
-  String get no_chats_in_this_space_yet_tap_to_start_one =>
-      '此空间暂无聊天。轻点 + 开始聊天。';
 
   @override
   String get no_chats_yet => '暂无聊天';
@@ -1110,9 +987,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get no_memory_entries => '暂无记忆条目';
 
   @override
-  String get no_message_content_matches => '无匹配的消息内容';
-
-  @override
   String get no_new_messages => '暂无新消息';
 
   @override
@@ -1125,9 +999,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String no_server_project_matches_this_name(Object assigned) {
     return '没有与此名称匹配的服务端项目 · $assigned';
   }
-
-  @override
-  String get no_sessions_yet => '暂无会话';
 
   @override
   String get no_skills_found => '未找到技能';
@@ -1146,9 +1017,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get no_turn_needs_your_input_or_has_failed => '没有需要你输入或失败的轮次。';
 
   @override
-  String get no_unassigned_chats => '暂无未分配的聊天。';
-
-  @override
   String get nothing_changed_in_the_last_seven_days => '最近七天无更改。';
 
   @override
@@ -1160,9 +1028,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get nothing_is_running => '没有正在运行的内容';
-
-  @override
-  String get nothing_needs_you => '一切正常，无需处理';
 
   @override
   String get nothing_to_migrate => '无需迁移';
@@ -1188,9 +1053,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get on_this_device => '此设备上';
-
-  @override
-  String get on_device => '端侧';
 
   @override
   String get open_inbox => '打开收件箱';
@@ -1292,9 +1154,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get projects_unavailable => '项目不可用';
 
   @override
-  String get projects_activity_new_navigation => '项目、活动 — 新导航';
-
-  @override
   String get promote_to_project => '提升为项目';
 
   @override
@@ -1332,9 +1191,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reasoning => '推理';
 
   @override
-  String get recently_completed => '最近完成';
-
-  @override
   String get recovering_hermes => '正在恢复 Hermes…';
 
   @override
@@ -1354,9 +1210,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rename_project => '重命名项目';
-
-  @override
-  String get rename_space => '重命名空间';
 
   @override
   String rename_2(Object projectName) {
@@ -1411,9 +1264,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get response_complete_description => '应用在后台时，一轮对话已完成。';
-
-  @override
-  String get response_ready => '回复就绪';
 
   @override
   String get response_stopped => '回复已停止。';
@@ -1514,19 +1364,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get search_all_chats => '搜索所有聊天';
 
   @override
-  String get search_all_message_content => '搜索所有消息内容';
-
-  @override
   String get search_chats => '搜索聊天';
 
   @override
   String get search_conversations => '搜索对话';
-
-  @override
-  String get search_loaded_chats => '搜索已加载的聊天';
-
-  @override
-  String get search_mode => '搜索模式';
 
   @override
   String get select_one_option_or_enter_another_answer => '选择一个选项，或输入其他答案。';
@@ -1553,14 +1394,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get session_sources => '会话来源';
-
-  @override
-  String get session_deleted_from_remote_hermes => '已从远程 Hermes 中删除会话。';
-
-  @override
-  String session_search_failed(Object error) {
-    return '会话搜索失败：$error';
-  }
 
   @override
   String get set_profile_default => '设为默认配置档案';
@@ -1604,9 +1437,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get space_actions => '空间操作';
-
-  @override
   String get spaces => '空间';
 
   @override
@@ -1635,9 +1465,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get starting_hermes => '正在启动 Hermes…';
-
-  @override
-  String get media_card_download => '下载文件';
 
   @override
   String get media_card_tap_to_download => '点按下载';
@@ -1686,9 +1513,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get switch_profile => '切换配置档案';
-
-  @override
   String get system => '系统';
 
   @override
@@ -1697,9 +1521,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get tap_to_add_a_remote_hermes_gateway_api_server_port =>
       '点击 + 添加远程 Hermes 网关\n(API Server，端口 8642)';
-
-  @override
-  String get tap_the_button_to_start_a_new_chat => '点击 + 按钮开始新的聊天';
 
   @override
   String get telegram_messages => 'Telegram 消息';
@@ -1731,19 +1552,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get the_api_key_could_not_be_stored_securely => '无法安全存储 API 密钥。';
-
-  @override
   String get the_project_will_move_to_archived_its_chats_and_files =>
       '该项目将移至“已归档”。其聊天和文件将保持完整，你可以随时恢复它。';
 
   @override
   String get the_project_will_move_to_archived_its_chats_and_files_2 =>
       '该项目将移至“已归档”。其聊天和文件将保持完整，你可以稍后恢复它。';
-
-  @override
-  String get the_active_profile_did_not_return_any_selectable_models =>
-      '当前配置档案未返回任何可选模型。';
 
   @override
   String get the_backup_could_not_be_exported => '无法导出备份。';
@@ -1784,10 +1598,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get the_model_only_rewrites_your_question_into_a_short_full =>
-      '该模型仅将你的问题重写为简短的全文查询。Hermes 使用已在主机上配置的提供方凭据。';
-
-  @override
   String get the_server_has_not_reported_folders_for_this_project_yet =>
       '服务器尚未报告此项目的文件夹。全局文件仍可在“更多”中查看。';
 
@@ -1813,16 +1623,8 @@ class AppLocalizationsZh extends AppLocalizations {
       '此 Hermes 网关尚不支持打开项目。请更新服务器上的 Hermes 以在手机上浏览项目。';
 
   @override
-  String get this_hermes_gateway_is_older_than_server_side_projects_so =>
-      '此 Hermes 网关版本旧于服务端项目功能，因此聊天仅在此设备上分组。请更新 Hermes 以在多台设备间共享相同项目。';
-
-  @override
   String get this_project_has_no_folder_to_open_the_chat_in =>
       '此项目没有可用于打开聊天的文件夹 —— 已默认设为未分配。请为项目添加文件夹以便对聊天进行分组。';
-
-  @override
-  String get this_chat_has_no_messages_available_in_the_desktop_session =>
-      '此聊天在 Desktop 会话中暂无可用消息。';
 
   @override
   String get this_creates_a_permanent_rule_in_hermes_review_the_full =>
@@ -1844,16 +1646,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get this_week => '本周';
 
   @override
-  String get titles_previews_and_models => '标题、预览与模型';
-
-  @override
   String get tool_activity => '工具活动';
 
   @override
   String get trigger_now => '立即触发';
-
-  @override
-  String get turn_completed => '本轮对话已完成';
 
   @override
   String get turn_failed => '对话失败';
@@ -1889,12 +1685,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get untitled_chat => '未命名聊天';
 
   @override
-  String get untitled_session => '未命名会话';
-
-  @override
-  String get update_api_key => '更新 API 密钥';
-
-  @override
   String get upload_failed => '上传失败';
 
   @override
@@ -1913,9 +1703,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get use_for_cron_jobs_backed_by_scripts => '用于由脚本支持的 Cron 任务。';
-
-  @override
-  String get use_on_device => '使用设备端';
 
   @override
   String get use_the_attached_content_to_identify_and_fill_the_relevant =>
@@ -2015,10 +1802,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get example_host_hint =>
-      '192.168.1.50、100.x.y.z 或 hermes-machine.tailnet.ts.net';
-
-  @override
   String get example_profile_prefix_hint_full =>
       '例如 /profile/peter（/api/ 和 /v1/ 之前的代理路径）';
 
@@ -2076,16 +1859,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String chats_stayed_in_local_spaces(Object unlinkedSessions) {
     return '$unlinkedSessions 个聊天保留在本地空间中，可安全重试。';
-  }
-
-  @override
-  String model_recommended(Object provider) {
-    return '$provider • 推荐：小巧且经济';
-  }
-
-  @override
-  String session_meta(Object count, Object model, Object time) {
-    return '$count 条消息 • $model • $time';
   }
 
   @override
@@ -2289,9 +2062,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get action_restore => '恢复';
 
   @override
-  String get action_delete => '删除';
-
-  @override
   String get migrate => '迁移';
 
   @override
@@ -2312,9 +2082,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get date_earlier => '更早';
-
-  @override
-  String get nav_home => '主页';
 
   @override
   String get nav_more => '更多';
@@ -2395,9 +2162,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get secret_value => '密钥值';
-
-  @override
-  String get attached_file => '已附加文件';
 
   @override
   String get usage_title => '用量统计';
@@ -2508,9 +2272,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pinned_on_this_device => '在此设备上置顶的聊天';
 
   @override
-  String get could_not_save_chat_pin => '无法在此设备上保存聊天置顶';
-
-  @override
   String get live_turn_following => '运行中 · 自动同步中';
 
   @override
@@ -2570,9 +2331,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get group_routing_auto => '自动';
-
-  @override
-  String get group_room_settings => '房间设置';
 
   @override
   String get group_info => '群组信息';
@@ -2975,11 +2733,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get user_todo_archived => '已归档';
-
-  @override
-  String user_todo_remaining(int count) {
-    return '还有 $count 条';
-  }
 
   @override
   String get user_todo_status_open => '未完成';
@@ -3108,25 +2861,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '一次性问题。将在 72 小时后自动归档；任何值得保留的内容都会被记住。';
 
   @override
-  String get ai_full_text => 'AI + 全文';
-
-  @override
-  String get ai_search_model => 'AI 搜索模型';
-
-  @override
-  String ai_searched_for(Object aiRewrittenQuery) {
-    return 'AI 已搜索：$aiRewrittenQuery';
-  }
-
-  @override
   String get ai_assisted_filing => 'AI 辅助归档';
-
-  @override
-  String get api_key => 'API 密钥';
-
-  @override
-  String get api_server_key_from_hermes_env =>
-      '来自 ~/.hermes/.env 的 API_SERVER_KEY';
 
   @override
   String get active => '活跃';
@@ -3165,9 +2900,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get all_chats => '所有聊天';
-
-  @override
-  String get all_stored_message_content => '所有已存储的消息内容';
 
   @override
   String get allow_for_this_session => '本次会话允许';
@@ -3223,9 +2955,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get artifacts_attachments_and_generated_media => '构件、附件和生成的内容';
 
   @override
-  String get ask_ai_to_find_a_conversation => '让 AI 查找对话';
-
-  @override
   String get assets => '资产';
 
   @override
@@ -3269,6 +2998,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get background_task_completed_description => '后台终端命令已完成。';
 
   @override
+  String get system_event_background => '后台任务';
+
+  @override
+  String get system_event_background_failed => '后台任务失败';
+
+  @override
+  String get system_event_async => '异步任务';
+
+  @override
+  String get system_event_goal_set => '目标已设置';
+
+  @override
   String get backup_restore => '备份与恢复';
 
   @override
@@ -3290,12 +3031,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get branch => '分支';
 
   @override
-  String get branch_chat => '分支聊天';
-
-  @override
-  String get branch_created_in_hermes_history => '已在 Hermes 历史记录中创建分支。';
-
-  @override
   String get browse_and_manage_your_hermes_agent_sessions_from_your_phone =>
       '通过手机浏览和管理你的 Hermes Agent 会话。连接至运行在本地网络上的 Hermes 仪表盘。';
 
@@ -3313,17 +3048,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get cancel_voice_input => '取消语音输入';
 
   @override
-  String cannot_reach(Object host, Object port) {
-    return '无法连接至 $host:$port。';
-  }
-
-  @override
   String cannot_reach_check_the_host_and_port(Object host, Object port) {
     return '无法连接至 $host:$port。请检查主机和端口。';
   }
-
-  @override
-  String get change_ai_search_model => '更改 AI 搜索模型';
 
   @override
   String changes_the_default_for_use_the_selector_in_a_chat(Object label) {
@@ -3362,13 +3089,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get check_the_connection_and_try_again => '请检查连接并重试。';
 
   @override
-  String get choose_a_small_model_to_rewrite_queries => '选择一个小模型来重写查询';
-
-  @override
-  String get choose_an_ai_search_model_before_using_ai_search =>
-      '请在使用 AI 搜索前选择一个 AI 搜索模型。';
-
-  @override
   String get choose_an_active_project_next => '接下来选择一个活动项目';
 
   @override
@@ -3384,9 +3104,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get choose_images => '选择图片';
 
   @override
-  String get choose_its_destination_space => '选择其目标空间';
-
-  @override
   String get clear_search => '清除搜索';
 
   @override
@@ -3397,9 +3114,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get code_format => '代码';
-
-  @override
-  String get coming_next => '敬请期待';
 
   @override
   String get command => '命令';
@@ -3421,14 +3135,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get confirm_passphrase => '确认密码短语';
 
   @override
-  String connecting_to(Object baseUrl) {
-    return '正在连接至 $baseUrl...';
-  }
-
-  @override
-  String get connection_issue => '连接问题';
-
-  @override
   String
   get connection_switched_the_running_reply_continues_on_the_server_and =>
       '连接已切换 — 正在进行的回复将在服务器上继续，并会自动重新附加。';
@@ -3445,9 +3151,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get continue_label => '继续';
 
   @override
-  String get continue_working => '继续工作';
-
-  @override
   String get conversations_in_this_project => '此项目中的对话';
 
   @override
@@ -3457,23 +3160,8 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get copy_message => '复制消息';
 
   @override
-  String could_not_branch_chat(Object error) {
-    return '无法创建聊天分支：$error';
-  }
-
-  @override
-  String could_not_delete_session(Object error) {
-    return '无法删除会话：$error';
-  }
-
-  @override
   String could_not_deny_the_command(Object error) {
     return '无法拒绝该命令：$error';
-  }
-
-  @override
-  String could_not_load_ai_search_models(Object error) {
-    return '无法加载 AI 搜索模型：$error';
   }
 
   @override
@@ -3485,11 +3173,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String could_not_load_models_for_this_profile(Object error) {
     return '无法为该配置档案加载模型：$error';
-  }
-
-  @override
-  String could_not_load_more_chats(Object error) {
-    return '无法加载更多聊天：$error';
   }
 
   @override
@@ -3571,13 +3254,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '请先创建一个项目，聊天内容即可存放在其中。';
 
   @override
-  String get create_a_space_to_separate_related_conversations =>
-      '创建一个空间以区分相关的聊天。';
-
-  @override
-  String get create_branch => '创建分支';
-
-  @override
   String get credit_notifications => '额度通知';
 
   @override
@@ -3643,13 +3319,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String delete_from_the_remote_hermes_history_this_cannot_be_undone(
-    Object title,
-  ) {
-    return '从远程 Hermes 历史记录中删除“$title”？此操作不可撤销。';
-  }
-
-  @override
   String get delete_cron_job => '删除 Cron 任务';
 
   @override
@@ -3662,9 +3331,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get delete_project => '删除项目';
-
-  @override
-  String get delete_session => '删除会话？';
 
   @override
   String delete_3(Object projectName) {
@@ -3853,9 +3519,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get folders => '文件夹';
 
   @override
-  String get full_text => '全文';
-
-  @override
   String get gateway_api_access => '网关 API 访问';
 
   @override
@@ -3922,10 +3585,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get hide_passphrase => '隐藏密码短语';
 
   @override
-  String get home_needs_your_recent_chats_to_know_what_deserves_your =>
-      '首页需要你最近的聊天记录来了解哪些内容值得你关注。请检查网关是否可达，然后重试。';
-
-  @override
   String get host => '主机';
 
   @override
@@ -3974,11 +3633,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get label => '标签';
 
   @override
-  String last_activity(Object day, Object month, Object year) {
-    return '最后活动于 $year年$month月$day日';
-  }
-
-  @override
   String last(Object lastRun) {
     return '最后运行：$lastRun';
   }
@@ -4011,10 +3665,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get location => '位置';
-
-  @override
-  String get make_sure_the_gateway_api_server_is_running_hermes_gateway =>
-      '请确保网关 API Server 正在运行\n(hermes gateway status)';
 
   @override
   String matches(String name, String assigned) {
@@ -4077,16 +3727,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get move_attachment_previous => '将附件移至上一个';
 
   @override
-  String get move_chat => '移动聊天';
-
-  @override
   String get move_conversation => '移动会话';
 
   @override
   String get move_to_project => '移动到项目';
-
-  @override
-  String get move_to_space => '移动到空间';
 
   @override
   String get moved_to_a_project => '已移动到项目';
@@ -4131,9 +3775,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get new_label => '新';
 
   @override
-  String get new_chat => '新聊天';
-
-  @override
   String get new_chat_2 => '新聊天';
 
   @override
@@ -4143,9 +3784,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get new_project => '新建项目';
-
-  @override
-  String get new_space => '新建空间';
 
   @override
   String next(Object nextRun) {
@@ -4167,17 +3805,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get no_activity_yet => '暂无活动';
 
   @override
-  String get no_chat_is_blocked_running_or_waiting_to_be_resumed =>
-      '没有被阻塞、运行中或等待恢复的聊天。准备好后随时可以开始新聊天。';
-
-  @override
   String no_chats_in_this_project_match(Object searchQuery) {
     return '此项目中没有与“$searchQuery”匹配的聊天。';
   }
-
-  @override
-  String get no_chats_in_this_space_yet_tap_to_start_one =>
-      '此空间暂无聊天。轻点 + 开始聊天。';
 
   @override
   String get no_chats_yet => '暂无聊天';
@@ -4205,9 +3835,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get no_memory_entries => '暂无记忆条目';
 
   @override
-  String get no_message_content_matches => '无匹配的消息内容';
-
-  @override
   String get no_new_messages => '暂无新消息';
 
   @override
@@ -4220,9 +3847,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String no_server_project_matches_this_name(Object assigned) {
     return '没有与此名称匹配的服务端项目 · $assigned';
   }
-
-  @override
-  String get no_sessions_yet => '暂无会话';
 
   @override
   String get no_skills_found => '未找到技能';
@@ -4241,9 +3865,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get no_turn_needs_your_input_or_has_failed => '没有需要你输入或失败的轮次。';
 
   @override
-  String get no_unassigned_chats => '暂无未分配的聊天。';
-
-  @override
   String get nothing_changed_in_the_last_seven_days => '最近七天无更改。';
 
   @override
@@ -4255,9 +3876,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get nothing_is_running => '没有正在运行的内容';
-
-  @override
-  String get nothing_needs_you => '一切正常，无需处理';
 
   @override
   String get nothing_to_migrate => '无需迁移';
@@ -4283,9 +3901,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get on_this_device => '此设备上';
-
-  @override
-  String get on_device => '端侧';
 
   @override
   String get open_inbox => '打开收件箱';
@@ -4387,9 +4002,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get projects_unavailable => '项目不可用';
 
   @override
-  String get projects_activity_new_navigation => '项目、活动 — 新导航';
-
-  @override
   String get promote_to_project => '提升为项目';
 
   @override
@@ -4427,9 +4039,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get reasoning => '推理';
 
   @override
-  String get recently_completed => '最近完成';
-
-  @override
   String get recovering_hermes => '正在恢复 Hermes…';
 
   @override
@@ -4449,9 +4058,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get rename_project => '重命名项目';
-
-  @override
-  String get rename_space => '重命名空间';
 
   @override
   String rename_2(Object projectName) {
@@ -4506,9 +4112,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get response_complete_description => '应用在后台时，一轮对话已完成。';
-
-  @override
-  String get response_ready => '回复就绪';
 
   @override
   String get response_stopped => '回复已停止。';
@@ -4609,19 +4212,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get search_all_chats => '搜索所有聊天';
 
   @override
-  String get search_all_message_content => '搜索所有消息内容';
-
-  @override
   String get search_chats => '搜索聊天';
 
   @override
   String get search_conversations => '搜索对话';
-
-  @override
-  String get search_loaded_chats => '搜索已加载的聊天';
-
-  @override
-  String get search_mode => '搜索模式';
 
   @override
   String get select_one_option_or_enter_another_answer => '选择一个选项，或输入其他答案。';
@@ -4648,14 +4242,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get session_sources => '会话来源';
-
-  @override
-  String get session_deleted_from_remote_hermes => '已从远程 Hermes 中删除会话。';
-
-  @override
-  String session_search_failed(Object error) {
-    return '会话搜索失败：$error';
-  }
 
   @override
   String get set_profile_default => '设为默认配置档案';
@@ -4699,9 +4285,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get space_actions => '空间操作';
-
-  @override
   String get spaces => '空间';
 
   @override
@@ -4730,9 +4313,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get starting_hermes => '正在启动 Hermes…';
-
-  @override
-  String get media_card_download => '下载文件';
 
   @override
   String get media_card_tap_to_download => '点按下载';
@@ -4781,9 +4361,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get switch_profile => '切换配置档案';
-
-  @override
   String get system => '系统';
 
   @override
@@ -4792,9 +4369,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get tap_to_add_a_remote_hermes_gateway_api_server_port =>
       '点击 + 添加远程 Hermes 网关\n(API Server，端口 8642)';
-
-  @override
-  String get tap_the_button_to_start_a_new_chat => '点击 + 按钮开始新的聊天';
 
   @override
   String get telegram_messages => 'Telegram 消息';
@@ -4826,19 +4400,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get the_api_key_could_not_be_stored_securely => '无法安全存储 API 密钥。';
-
-  @override
   String get the_project_will_move_to_archived_its_chats_and_files =>
       '该项目将移至“已归档”。其聊天和文件将保持完整，你可以随时恢复它。';
 
   @override
   String get the_project_will_move_to_archived_its_chats_and_files_2 =>
       '该项目将移至“已归档”。其聊天和文件将保持完整，你可以稍后恢复它。';
-
-  @override
-  String get the_active_profile_did_not_return_any_selectable_models =>
-      '当前配置档案未返回任何可选模型。';
 
   @override
   String get the_backup_could_not_be_exported => '无法导出备份。';
@@ -4879,10 +4446,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get the_model_only_rewrites_your_question_into_a_short_full =>
-      '该模型仅将你的问题重写为简短的全文查询。Hermes 使用已在主机上配置的提供方凭据。';
-
-  @override
   String get the_server_has_not_reported_folders_for_this_project_yet =>
       '服务器尚未报告此项目的文件夹。全局文件仍可在“更多”中查看。';
 
@@ -4908,16 +4471,8 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '此 Hermes 网关尚不支持打开项目。请更新服务器上的 Hermes 以在手机上浏览项目。';
 
   @override
-  String get this_hermes_gateway_is_older_than_server_side_projects_so =>
-      '此 Hermes 网关版本旧于服务端项目功能，因此聊天仅在此设备上分组。请更新 Hermes 以在多台设备间共享相同项目。';
-
-  @override
   String get this_project_has_no_folder_to_open_the_chat_in =>
       '此项目没有可用于打开聊天的文件夹 —— 已默认设为未分配。请为项目添加文件夹以便对聊天进行分组。';
-
-  @override
-  String get this_chat_has_no_messages_available_in_the_desktop_session =>
-      '此聊天在 Desktop 会话中暂无可用消息。';
 
   @override
   String get this_creates_a_permanent_rule_in_hermes_review_the_full =>
@@ -4939,16 +4494,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get this_week => '本周';
 
   @override
-  String get titles_previews_and_models => '标题、预览与模型';
-
-  @override
   String get tool_activity => '工具活动';
 
   @override
   String get trigger_now => '立即触发';
-
-  @override
-  String get turn_completed => '本轮对话已完成';
 
   @override
   String get turn_failed => '对话失败';
@@ -4984,12 +4533,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get untitled_chat => '未命名聊天';
 
   @override
-  String get untitled_session => '未命名会话';
-
-  @override
-  String get update_api_key => '更新 API 密钥';
-
-  @override
   String get upload_failed => '上传失败';
 
   @override
@@ -5008,9 +4551,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get use_for_cron_jobs_backed_by_scripts => '用于由脚本支持的 Cron 任务。';
-
-  @override
-  String get use_on_device => '使用设备端';
 
   @override
   String get use_the_attached_content_to_identify_and_fill_the_relevant =>
@@ -5110,10 +4650,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get example_host_hint =>
-      '192.168.1.50、100.x.y.z 或 hermes-machine.tailnet.ts.net';
-
-  @override
   String get example_profile_prefix_hint_full =>
       '例如 /profile/peter（/api/ 和 /v1/ 之前的代理路径）';
 
@@ -5171,16 +4707,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String chats_stayed_in_local_spaces(Object unlinkedSessions) {
     return '$unlinkedSessions 个聊天保留在本地空间中，可安全重试。';
-  }
-
-  @override
-  String model_recommended(Object provider) {
-    return '$provider • 推荐：小巧且经济';
-  }
-
-  @override
-  String session_meta(Object count, Object model, Object time) {
-    return '$count 条消息 • $model • $time';
   }
 
   @override
@@ -5384,9 +4910,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get action_restore => '恢复';
 
   @override
-  String get action_delete => '删除';
-
-  @override
   String get migrate => '迁移';
 
   @override
@@ -5407,9 +4930,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get date_earlier => '更早';
-
-  @override
-  String get nav_home => '主页';
 
   @override
   String get nav_more => '更多';
@@ -5490,9 +5010,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get secret_value => '密钥值';
-
-  @override
-  String get attached_file => '已附加文件';
 
   @override
   String get usage_title => '用量统计';
@@ -5603,9 +5120,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get pinned_on_this_device => '在此设备上置顶的聊天';
 
   @override
-  String get could_not_save_chat_pin => '无法在此设备上保存聊天置顶';
-
-  @override
   String get live_turn_following => '运行中 · 自动同步中';
 
   @override
@@ -5665,9 +5179,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get group_routing_auto => '自动';
-
-  @override
-  String get group_room_settings => '房间设置';
 
   @override
   String get group_info => '群组信息';
@@ -6070,11 +5581,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get user_todo_archived => '已归档';
-
-  @override
-  String user_todo_remaining(int count) {
-    return '还有 $count 条';
-  }
 
   @override
   String get user_todo_status_open => '未完成';

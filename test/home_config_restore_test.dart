@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/screens/chat_screen.dart';
-import 'package:hermes_android/core/screens/session_list_screen.dart';
 import 'package:hermes_android/core/screens/workspace_screen.dart';
 import 'package:hermes_android/core/services/android_launch_intent_service.dart';
 import 'package:hermes_android/core/services/android_share_intent_service.dart';
 import 'package:hermes_android/core/services/config_backup_service.dart';
 import 'package:hermes_android/core/services/connection_manager.dart';
+import 'package:hermes_android/core/services/gateway_client_registry.dart';
 import 'package:hermes_android/core/services/gateway_turn_application_controller.dart';
 import 'package:hermes_android/core/widgets/hermes_shell.dart';
 import 'package:hermes_android/main.dart';
@@ -60,6 +60,7 @@ Future<ConnectionManager> buildManager() async {
 Future<void> pumpHome(
   WidgetTester tester,
   ConnectionManager manager, {
+  GatewayClientRegistry? gatewayRegistry,
   Future<String?> Function()? pickBackupFile,
   Future<ConfigImportResult> Function(String, String, ConfigImportMode)?
   importBackup,
@@ -75,6 +76,7 @@ Future<void> pumpHome(
         turnApplicationController: GatewayTurnApplicationController(
           sessionFactory: (_) => InertTurnApplicationSession(),
         ),
+        gatewayRegistry: gatewayRegistry,
         shareIntents: shareIntents,
         launchIntents: launchIntents,
         pickBackupFile: pickBackupFile,
@@ -109,15 +111,20 @@ void main() {
     tester,
   ) async {
     final manager = await buildManager();
+    final registry = GatewayClientRegistry();
+    addTearDown(registry.close);
     await manager.saveConnection('Miniserver', 'host', 8642, 'key');
-    await pumpHome(tester, manager);
+    await pumpHome(tester, manager, gatewayRegistry: registry);
 
     await tester.tap(find.text('Miniserver'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.byType(WorkspaceScreen), findsOneWidget);
-    expect(find.byType(SessionListScreen), findsNothing);
+    final workspace = tester.widget<WorkspaceScreen>(
+      find.byType(WorkspaceScreen),
+    );
+    expect(workspace.gatewayRegistry, same(registry));
+    expect(workspace.turnApplicationController, isNotNull);
     for (final destination in HermesDestination.values) {
       expect(find.text(destination.label(l10n)), findsWidgets);
     }

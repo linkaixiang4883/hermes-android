@@ -13,25 +13,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '単発の質問用。72時間後に自動アーカイブされますが、残す価値のある内容は記憶されます。';
 
   @override
-  String get ai_full_text => 'AI + 全文';
-
-  @override
-  String get ai_search_model => 'AI検索モデル';
-
-  @override
-  String ai_searched_for(Object aiRewrittenQuery) {
-    return 'AI検索: $aiRewrittenQuery';
-  }
-
-  @override
   String get ai_assisted_filing => 'AIによる仕分け';
-
-  @override
-  String get api_key => 'APIキー';
-
-  @override
-  String get api_server_key_from_hermes_env =>
-      '~/.hermes/.env の API_SERVER_KEY';
 
   @override
   String get active => 'アクティブ';
@@ -70,9 +52,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get all_chats => 'すべてのチャット';
-
-  @override
-  String get all_stored_message_content => '保存されている全メッセージ内容';
 
   @override
   String get allow_for_this_session => 'このセッション中は許可';
@@ -128,9 +107,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get artifacts_attachments_and_generated_media => '成果物、添付ファイル、生成メディア';
 
   @override
-  String get ask_ai_to_find_a_conversation => 'AIに会話を探させる';
-
-  @override
   String get assets => 'アセット';
 
   @override
@@ -175,6 +151,18 @@ class AppLocalizationsJa extends AppLocalizations {
       'バックグラウンドのターミナルコマンドが完了しました。';
 
   @override
+  String get system_event_background => 'Background task';
+
+  @override
+  String get system_event_background_failed => 'Background task failed';
+
+  @override
+  String get system_event_async => 'Async task';
+
+  @override
+  String get system_event_goal_set => 'Goal set';
+
+  @override
   String get backup_restore => 'バックアップと復元';
 
   @override
@@ -196,12 +184,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get branch => 'ブランチ';
 
   @override
-  String get branch_chat => 'チャットを分岐';
-
-  @override
-  String get branch_created_in_hermes_history => 'Hermes履歴にブランチを作成しました。';
-
-  @override
   String get browse_and_manage_your_hermes_agent_sessions_from_your_phone =>
       'スマホからHermes Agentのセッションを閲覧・管理できます。ローカルネットワーク上のHermesダッシュボードに接続します。';
 
@@ -219,17 +201,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cancel_voice_input => '音声入力をキャンセル';
 
   @override
-  String cannot_reach(Object host, Object port) {
-    return '$host:$port に接続できません。';
-  }
-
-  @override
   String cannot_reach_check_the_host_and_port(Object host, Object port) {
     return '$host:$port に接続できません。ホストとポートを確認してください。';
   }
-
-  @override
-  String get change_ai_search_model => 'AI検索モデルを変更';
 
   @override
   String changes_the_default_for_use_the_selector_in_a_chat(Object label) {
@@ -270,13 +244,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get check_the_connection_and_try_again => '接続を確認して、もう一度お試しください。';
 
   @override
-  String get choose_a_small_model_to_rewrite_queries => 'クエリを書き換える小型モデルを選択';
-
-  @override
-  String get choose_an_ai_search_model_before_using_ai_search =>
-      'AI検索を使う前に、AI検索モデルを選択してください。';
-
-  @override
   String get choose_an_active_project_next => '次にアクティブなプロジェクトを選択';
 
   @override
@@ -292,9 +259,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get choose_images => '画像を選択';
 
   @override
-  String get choose_its_destination_space => '移動先スペースを選択';
-
-  @override
   String get clear_search => '検索をクリア';
 
   @override
@@ -305,9 +269,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get code_format => 'Code';
-
-  @override
-  String get coming_next => '近日対応';
 
   @override
   String get command => 'コマンド';
@@ -329,14 +290,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get confirm_passphrase => 'パスフレーズを確認';
 
   @override
-  String connecting_to(Object baseUrl) {
-    return '$baseUrl に接続中…';
-  }
-
-  @override
-  String get connection_issue => '接続の問題';
-
-  @override
   String
   get connection_switched_the_running_reply_continues_on_the_server_and =>
       '接続を切り替えました — 実行中の応答はサーバー側で継続し、自動的に再アタッチされます。';
@@ -353,9 +306,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get continue_label => '続行';
 
   @override
-  String get continue_working => '作業を続ける';
-
-  @override
   String get conversations_in_this_project => 'このプロジェクトの会話';
 
   @override
@@ -365,23 +315,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get copy_message => 'メッセージをコピー';
 
   @override
-  String could_not_branch_chat(Object error) {
-    return 'チャットを分岐できませんでした: $error';
-  }
-
-  @override
-  String could_not_delete_session(Object error) {
-    return 'セッションを削除できませんでした: $error';
-  }
-
-  @override
   String could_not_deny_the_command(Object error) {
     return 'コマンドを拒否できませんでした: $error';
-  }
-
-  @override
-  String could_not_load_ai_search_models(Object error) {
-    return 'AI検索モデルを読み込めませんでした: $error';
   }
 
   @override
@@ -393,11 +328,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String could_not_load_models_for_this_profile(Object error) {
     return 'このプロファイルのモデルを読み込めませんでした: $error';
-  }
-
-  @override
-  String could_not_load_more_chats(Object error) {
-    return 'これ以上チャットを読み込めませんでした: $error';
   }
 
   @override
@@ -479,13 +409,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'まずプロジェクトを作成すると、その中にチャットを置けます。';
 
   @override
-  String get create_a_space_to_separate_related_conversations =>
-      '関連する会話を分けるスペースを作成します。';
-
-  @override
-  String get create_branch => 'ブランチを作成';
-
-  @override
   String get credit_notifications => 'クレジット通知';
 
   @override
@@ -551,13 +474,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String delete_from_the_remote_hermes_history_this_cannot_be_undone(
-    Object title,
-  ) {
-    return '「$title」をリモートのHermes履歴から削除しますか？この操作は取り消せません。';
-  }
-
-  @override
   String get delete_cron_job => 'Cronジョブを削除';
 
   @override
@@ -571,9 +487,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get delete_project => 'プロジェクトを削除';
-
-  @override
-  String get delete_session => 'セッションを削除しますか？';
 
   @override
   String delete_3(Object projectName) {
@@ -764,9 +677,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get folders => 'フォルダ';
 
   @override
-  String get full_text => '全文';
-
-  @override
   String get gateway_api_access => 'ゲートウェイAPIアクセス';
 
   @override
@@ -833,10 +743,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get hide_passphrase => 'パスフレーズを隠す';
 
   @override
-  String get home_needs_your_recent_chats_to_know_what_deserves_your =>
-      'ホームで最近のチャットを表示するには接続が必要です。ゲートウェイに到達できるか確認して、もう一度お試しください。';
-
-  @override
   String get host => 'ホスト';
 
   @override
@@ -887,11 +793,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get label => 'ラベル';
 
   @override
-  String last_activity(Object day, Object month, Object year) {
-    return '最終アクティビティ $year/$month/$day';
-  }
-
-  @override
   String last(Object lastRun) {
     return '前回: $lastRun';
   }
@@ -924,10 +825,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get location => '場所';
-
-  @override
-  String get make_sure_the_gateway_api_server_is_running_hermes_gateway =>
-      'ゲートウェイAPIサーバーが起動していることを確認してください\n（hermes gateway status）';
 
   @override
   String matches(String name, String assigned) {
@@ -990,16 +887,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get move_attachment_previous => '添付を前へ移動';
 
   @override
-  String get move_chat => 'チャットを移動';
-
-  @override
   String get move_conversation => '会話を移動';
 
   @override
   String get move_to_project => 'プロジェクトへ移動';
-
-  @override
-  String get move_to_space => 'スペースへ移動';
 
   @override
   String get moved_to_a_project => 'プロジェクトに移動しました';
@@ -1044,9 +935,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get new_label => '新規';
 
   @override
-  String get new_chat => '新しいチャット';
-
-  @override
   String get new_chat_2 => '新しいチャット';
 
   @override
@@ -1056,9 +944,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get new_project => '新しいプロジェクト';
-
-  @override
-  String get new_space => '新しいスペース';
 
   @override
   String next(Object nextRun) {
@@ -1081,17 +966,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get no_activity_yet => 'まだアクティビティはありません';
 
   @override
-  String get no_chat_is_blocked_running_or_waiting_to_be_resumed =>
-      '対応が必要なチャットも、実行中・再開待ちのチャットもありません。準備ができたら新しいチャットを始めましょう。';
-
-  @override
   String no_chats_in_this_project_match(Object searchQuery) {
     return 'このプロジェクトに「$searchQuery」に一致するチャットはありません。';
   }
-
-  @override
-  String get no_chats_in_this_space_yet_tap_to_start_one =>
-      'このスペースにはまだチャットがありません。+ をタップして開始してください。';
 
   @override
   String get no_chats_yet => 'まだチャットはありません';
@@ -1119,9 +996,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get no_memory_entries => 'メモリエントリはありません';
 
   @override
-  String get no_message_content_matches => 'メッセージ内容に一致はありません';
-
-  @override
   String get no_new_messages => '新しいメッセージはありません';
 
   @override
@@ -1134,9 +1008,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String no_server_project_matches_this_name(Object assigned) {
     return 'この名前に一致するサーバープロジェクトはありません · $assigned';
   }
-
-  @override
-  String get no_sessions_yet => 'まだセッションはありません';
 
   @override
   String get no_skills_found => 'スキルが見つかりません';
@@ -1156,9 +1027,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '入力が必要なターンや失敗したターンはありません。';
 
   @override
-  String get no_unassigned_chats => '未割り当てのチャットはありません。';
-
-  @override
   String get nothing_changed_in_the_last_seven_days => '過去7日間に変更はありません。';
 
   @override
@@ -1170,9 +1038,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get nothing_is_running => '実行中のものはありません';
-
-  @override
-  String get nothing_needs_you => '対応が必要なものはありません';
 
   @override
   String get nothing_to_migrate => '移行するものはありません';
@@ -1200,9 +1065,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get on_this_device => 'この端末内';
-
-  @override
-  String get on_device => '端末内';
 
   @override
   String get open_inbox => '受信トレイを開く';
@@ -1305,9 +1167,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get projects_unavailable => 'プロジェクトを利用できません';
 
   @override
-  String get projects_activity_new_navigation => 'プロジェクト、アクティビティ — 新しいナビゲーション';
-
-  @override
   String get promote_to_project => 'プロジェクトに昇格';
 
   @override
@@ -1346,9 +1205,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get reasoning => '推論';
 
   @override
-  String get recently_completed => '最近完了';
-
-  @override
   String get recovering_hermes => 'Hermesを復旧中…';
 
   @override
@@ -1368,9 +1224,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get rename_project => 'プロジェクト名を変更';
-
-  @override
-  String get rename_space => 'スペース名を変更';
 
   @override
   String rename_2(Object projectName) {
@@ -1425,9 +1278,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get response_complete_description => 'バックグラウンド中にターンが完了しました。';
-
-  @override
-  String get response_ready => '応答が完了';
 
   @override
   String get response_stopped => '応答を停止しました。';
@@ -1528,19 +1378,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get search_all_chats => 'すべてのチャットを検索';
 
   @override
-  String get search_all_message_content => '全メッセージ内容を検索';
-
-  @override
   String get search_chats => 'チャットを検索';
 
   @override
   String get search_conversations => '会話を検索';
-
-  @override
-  String get search_loaded_chats => '読み込み済みチャットを検索';
-
-  @override
-  String get search_mode => '検索モード';
 
   @override
   String get select_one_option_or_enter_another_answer =>
@@ -1568,14 +1409,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get session_sources => 'セッションのソース';
-
-  @override
-  String get session_deleted_from_remote_hermes => 'リモートのHermesからセッションを削除しました。';
-
-  @override
-  String session_search_failed(Object error) {
-    return 'セッション検索に失敗しました: $error';
-  }
 
   @override
   String get set_profile_default => 'プロファイルのデフォルトに設定';
@@ -1619,9 +1452,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get space_actions => 'スペース操作';
-
-  @override
   String get spaces => 'スペース';
 
   @override
@@ -1650,9 +1480,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get starting_hermes => 'Hermesを起動中…';
-
-  @override
-  String get media_card_download => 'Download file';
 
   @override
   String get media_card_tap_to_download => 'Tap to download';
@@ -1702,9 +1529,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get switch_profile => 'プロファイルを切り替え';
-
-  @override
   String get system => 'システム';
 
   @override
@@ -1713,9 +1537,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get tap_to_add_a_remote_hermes_gateway_api_server_port =>
       '+ をタップしてリモートHermesゲートウェイを追加\n（APIサーバー、ポート8642）';
-
-  @override
-  String get tap_the_button_to_start_a_new_chat => '+ ボタンをタップして新しいチャットを開始';
 
   @override
   String get telegram_messages => 'Telegramのメッセージ';
@@ -1748,19 +1569,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get the_api_key_could_not_be_stored_securely => 'APIキーを安全に保存できませんでした。';
-
-  @override
   String get the_project_will_move_to_archived_its_chats_and_files =>
       'プロジェクトはアーカイブ済みに移動します。チャットとファイルはそのまま残り、いつでも復元できます。';
 
   @override
   String get the_project_will_move_to_archived_its_chats_and_files_2 =>
       'プロジェクトはアーカイブ済みに移動します。チャットとファイルはそのまま残り、後で復元できます。';
-
-  @override
-  String get the_active_profile_did_not_return_any_selectable_models =>
-      'アクティブなプロファイルに選択可能なモデルがありません。';
 
   @override
   String get the_backup_could_not_be_exported => 'バックアップを書き出せませんでした。';
@@ -1801,10 +1615,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get the_model_only_rewrites_your_question_into_a_short_full =>
-      'モデルは質問を短い全文検索クエリに書き換えるだけです。Hermesはホスト側に設定済みのプロバイダー認証情報を使用します。';
-
-  @override
   String get the_server_has_not_reported_folders_for_this_project_yet =>
       'サーバーはまだこのプロジェクトのフォルダを報告していません。グローバルなファイルは「その他」から引き続き利用できます。';
 
@@ -1830,16 +1640,8 @@ class AppLocalizationsJa extends AppLocalizations {
       'このHermesゲートウェイはまだプロジェクトを開く機能に対応していません。サーバー上のHermesを更新すると、スマホからプロジェクトを閲覧できます。';
 
   @override
-  String get this_hermes_gateway_is_older_than_server_side_projects_so =>
-      'このHermesゲートウェイはサーバーサイドプロジェクトより古いため、チャットのグループ化はこの端末内のみになります。端末間で同じプロジェクトを共有するにはHermesを更新してください。';
-
-  @override
   String get this_project_has_no_folder_to_open_the_chat_in =>
       'このプロジェクトにはチャットを開くためのフォルダがありません — 未割り当てとして開きました。チャットをまとめるにはプロジェクトにフォルダを追加してください。';
-
-  @override
-  String get this_chat_has_no_messages_available_in_the_desktop_session =>
-      'このチャットには、まだDesktopセッションで利用できるメッセージがありません。';
 
   @override
   String get this_creates_a_permanent_rule_in_hermes_review_the_full =>
@@ -1861,16 +1663,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get this_week => '今週';
 
   @override
-  String get titles_previews_and_models => 'タイトル・プレビュー・モデル';
-
-  @override
   String get tool_activity => 'ツールのアクティビティ';
 
   @override
   String get trigger_now => '今すぐ実行';
-
-  @override
-  String get turn_completed => 'ターン完了';
 
   @override
   String get turn_failed => 'ターン失敗';
@@ -1908,12 +1704,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get untitled_chat => '無題のチャット';
 
   @override
-  String get untitled_session => '無題のセッション';
-
-  @override
-  String get update_api_key => 'APIキーを更新';
-
-  @override
   String get upload_failed => 'アップロード失敗';
 
   @override
@@ -1932,9 +1722,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get use_for_cron_jobs_backed_by_scripts => 'スクリプトで実行するCronジョブ向けです。';
-
-  @override
-  String get use_on_device => '端末内で使用';
 
   @override
   String get use_the_attached_content_to_identify_and_fill_the_relevant =>
@@ -2034,10 +1821,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get example_host_hint =>
-      '192.168.1.50、100.x.y.z、または hermes-machine.tailnet.ts.net';
-
-  @override
   String get example_profile_prefix_hint_full =>
       '例: /profile/peter（/api/ と /v1/ より前のプロキシパス）';
 
@@ -2095,16 +1878,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String chats_stayed_in_local_spaces(Object unlinkedSessions) {
     return '$unlinkedSessions件のチャットはローカルスペースに残ります。安全に再試行できます。';
-  }
-
-  @override
-  String model_recommended(Object provider) {
-    return '$provider • 推奨: 小型で低コスト';
-  }
-
-  @override
-  String session_meta(Object count, Object model, Object time) {
-    return '$count件のメッセージ • $model • $time';
   }
 
   @override
@@ -2309,9 +2082,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get action_restore => '復元';
 
   @override
-  String get action_delete => '削除';
-
-  @override
   String get migrate => '移行';
 
   @override
@@ -2332,9 +2102,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get date_earlier => 'それ以前';
-
-  @override
-  String get nav_home => 'ホーム';
 
   @override
   String get nav_more => 'その他';
@@ -2415,9 +2182,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get secret_value => 'シークレットの値';
-
-  @override
-  String get attached_file => '添付ファイル';
 
   @override
   String get usage_title => 'Token usage';
@@ -2533,9 +2297,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pinned_on_this_device => 'この端末でピン留め中';
 
   @override
-  String get could_not_save_chat_pin => 'この端末でチャットのピン留めを保存できませんでした';
-
-  @override
   String get live_turn_following => 'Running · auto-syncing';
 
   @override
@@ -2597,9 +2358,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get group_routing_auto => 'Automatic';
-
-  @override
-  String get group_room_settings => 'Room settings';
 
   @override
   String get group_info => 'Group info';
@@ -3020,11 +2778,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get user_todo_archived => 'Archived';
-
-  @override
-  String user_todo_remaining(int count) {
-    return '$count more';
-  }
 
   @override
   String get user_todo_status_open => 'Open';

@@ -6,8 +6,9 @@
 /// presentation and the four states Phase 1 acceptance requires (loading,
 /// empty, offline, error).
 ///
-/// Two behaviours are deliberate rather than incidental, and match [HomePane]
-/// on purpose so the two screens never disagree about the same failure:
+/// Two behaviours are deliberate rather than incidental, and match
+/// [WorkspaceSessionsScreen] on purpose so the two screens never disagree
+/// about the same failure:
 ///
 /// 1. **A later failure never blanks Activity.** Once a read has succeeded, a
 ///    failing refresh keeps the last known timeline behind an offline notice.

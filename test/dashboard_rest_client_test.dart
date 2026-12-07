@@ -86,7 +86,6 @@ void main() {
     expect(seen.queryParameters['include_compacted'], 'true');
     expect(messages, hasLength(3));
     expect(messages.last['content'], 'display form');
-    expect(messages.last['raw_content'], 'raw storage form');
     expect(
       messages.any((message) => message['display_kind'] == 'hidden'),
       isTrue,

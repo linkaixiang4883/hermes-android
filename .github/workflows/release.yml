@@ -53,20 +53,31 @@ jobs:
           # GNU build-ids hash machine-local DWARF; drop them so the F-Droid
           # rebuild of libdartjni.so is bit-identical.
           python3 - <<'PY'
+          import glob
           import os
           from pathlib import Path
-          p = Path(os.environ["PUB_CACHE"]) / "hosted/pub.dev/jni-1.0.0/src/CMakeLists.txt"
-          t = p.read_text()
-          append = '\nif (ANDROID)\n\ttarget_link_options(jni PRIVATE "-Wl,--build-id=none")\nendif()\n'
-          if '--build-id=none' not in t:
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          candidates = sorted(
+              glob.glob(str(cache / "hosted/*/jni-*/src/CMakeLists.txt"))
+          )
+          if not candidates:
+              print("::error::jni CMakeLists not found; refusing an unreproducible release build")
+              raise SystemExit(1)
+          for candidate in candidates:
+              p = Path(candidate)
+              t = p.read_text()
+              append = '\nif (ANDROID)\n\ttarget_link_options(jni PRIVATE "-Wl,--build-id=none")\nendif\n'
+              if '--build-id=none' in t:
+                  print('already patched', p)
+                  continue
               p.write_text(t + append)
-          print('patched', p)
+              print('patched', p)
           PY
 
       - name: Verify release identity and upgrade versionCode
         env:
           MINIMUM_INSTALLED_VERSION_CODE: '2127'
-          REQUIRED_BASE_VERSION_CODE: '3012'
+          REQUIRED_BASE_VERSION_CODE: '3013'
         run: |
           python3 - <<'PY'
           import os

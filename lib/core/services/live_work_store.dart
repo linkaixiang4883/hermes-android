@@ -86,12 +86,13 @@ class LiveWorkStore extends ChangeNotifier {
   void clear() {
     _generation++;
     final hadRows = _subagents.isNotEmpty || _processes.isNotEmpty;
+    final wasStale = _stale;
     _subagents = const [];
     _processes = const [];
     _fetchedAt = null;
     _stale = true;
     _completedSubagentIds.clear();
-    if (hadRows || !_stale) notifyListeners();
+    if (hadRows || !wasStale) notifyListeners();
   }
 
   /// Feeds a gateway event into the live snapshot.

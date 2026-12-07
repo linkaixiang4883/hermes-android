@@ -17,12 +17,8 @@ import 'package:hermes_android/core/l10n/l10n.dart';
 class CronScreen extends StatefulWidget {
   final SavedConnection connection;
 
-  /// Embedded in the V3 shell's Crons destination: no nested app bar.
-  final bool embedded;
-
   const CronScreen({
     required this.connection,
-    this.embedded = false,
     super.key,
   });
 
@@ -523,13 +519,6 @@ class _CronScreenState extends State<CronScreen> {
       onPressed: _loading ? null : _showAddJobDialog,
       child: const Icon(Icons.add),
     );
-    if (widget.embedded) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        body: _buildBody(),
-        floatingActionButton: fab,
-      );
-    }
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(

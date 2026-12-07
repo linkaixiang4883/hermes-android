@@ -791,6 +791,40 @@ void main() {
     expect(find.text('Archived chat'), findsOneWidget);
   });
 
+  testWidgets('renames a chat from the V3 session menu', (tester) async {
+    String? renamed;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: hermesTheme(Brightness.dark),
+        home: WorkspaceSessionsScreen(
+          title: 'Chats',
+          view: WorkspaceSessionView.all,
+          load: () async =>
+              WorkspaceSessionsData(sessions: [_session('s1', 'Old title')]),
+          onOpenSession: (_) {},
+          onRename: (session, title) async {
+            renamed = '${session.id}:$title';
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.rename).last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField), 'New title');
+    await tester.tap(find.widgetWithText(FilledButton, l10n.rename));
+    await tester.pumpAndSettle();
+
+    expect(renamed, 's1:New title');
+    expect(find.text('New title'), findsOneWidget);
+  });
+
   testWidgets(
     'refreshes the list on the injected interval and stops on dispose',
     (tester) async {

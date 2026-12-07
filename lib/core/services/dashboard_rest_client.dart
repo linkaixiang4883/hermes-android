@@ -277,7 +277,6 @@ class DashboardRestClient implements HermesRestClient {
   Map<String, dynamic> _displayMessage(Map<String, dynamic> row) {
     final display = row['display_content'];
     if (display is String && display.isNotEmpty) {
-      row['raw_content'] = row['content'];
       row['content'] = display;
     }
     return row;

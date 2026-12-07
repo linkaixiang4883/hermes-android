@@ -45,7 +45,6 @@ import '../services/remote_files_client.dart';
 import '../services/turn_completion_notifier.dart';
 import '../services/turn_notification_service.dart';
 import '../services/shared_attachment_preparer.dart';
-import '../widgets/home_pane.dart' show HomeSessionsLoader;
 import '../widgets/update_available_dialog.dart';
 import '../theme/hermes_theme.dart';
 import 'user_todo_screen.dart';
@@ -73,6 +72,12 @@ import 'bots_screen.dart';
 import 'workspace_sessions_screen.dart';
 
 import 'package:hermes_android/core/l10n/l10n.dart';
+
+/// Loads the session rows used by the Workspace Chats pane.
+///
+/// Kept beside [WorkspaceScreen] after the retired Home pane was removed; the
+/// workspace test seam and production loader share this shape.
+typedef HomeSessionsLoader = Future<List<Session>> Function();
 
 /// Builds the Projects repository for a connection. Injectable for tests.
 typedef ProjectsRepositoryFactory =
@@ -362,6 +367,30 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       clearPin: archived && session.pinned,
       profile: session.profile ?? widget.connection.gatewayProfile,
     );
+  }
+
+  Future<void> _renameSession(Session session, String title) async {
+    final profile = session.profile ?? widget.connection.gatewayProfile;
+    final shared =
+        _ownedGateway ?? widget.gatewayRegistry?.clientFor(widget.connection);
+    if (shared != null) {
+      await shared.renameSession(
+        sessionId: session.id,
+        title: title,
+        profile: profile,
+      );
+      return;
+    }
+    final owned = DesktopGatewayClient.fromConnection(widget.connection);
+    try {
+      await owned.renameSession(
+        sessionId: session.id,
+        title: title,
+        profile: profile,
+      );
+    } finally {
+      owned.close();
+    }
   }
 
   /// Move legacy device pins to the server after the first frame. Running this
@@ -1018,6 +1047,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           onSetArchived: usesDashboardRest(widget.connection)
               ? _setSessionArchived
               : null,
+          onRename: usesDashboardRest(widget.connection) ? _renameSession : null,
           refreshInterval: widget.sessionsRefreshInterval,
           refreshSignal: _sessionsChangedTick,
           reloadSignal: _sessionsReloadTick,
@@ -1626,6 +1656,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             usesDashboardRest(widget.connection) &&
                 view != WorkspaceSessionView.archivedQuick
             ? _setSessionArchived
+            : null,
+        onRename:
+            usesDashboardRest(widget.connection) &&
+                view != WorkspaceSessionView.archivedQuick
+            ? _renameSession
             : null,
         refreshInterval: widget.sessionsRefreshInterval,
         refreshSignal: _sessionsChangedTick,

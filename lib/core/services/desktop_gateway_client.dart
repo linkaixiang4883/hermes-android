@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
+import 'package:uuid/uuid.dart';
 
 import '../models/bot_profile.dart';
 import '../models/live_work.dart';
@@ -89,6 +90,12 @@ class DesktopGatewayClient implements SlashCommandGateway {
   final Map<String, String> _gatewaySessionIds = {};
   final Map<String, String> _storedSessionIds = {};
   final Map<String, String> _workingDirectories = {};
+
+  /// Latest authority mutation fence per mobile session. A resume/create
+  /// establishes them; every successful mutate refreshes the revision, and
+  /// turn receipts/events refresh the execution generation.
+  final Map<String, int> _sessionRevisions = {};
+  final Map<String, int> _sessionExecutionGenerations = {};
 
   /// Last `info.yolo` each mobile session reported (attach payload). Null until
   /// a resume has answered for that session.
@@ -476,6 +483,18 @@ class DesktopGatewayClient implements SlashCommandGateway {
     final String ticket;
     try {
       ticket = await _dashboard.mintWebSocketTicket();
+    } on DashboardHttpException catch (error) {
+      if (!_closed) {
+        _dispatchConnectionState(DesktopConnectionState.disconnected);
+        // 401/403 is terminal for this connection: the password/cookie was
+        // rejected. Retrying on a backoff loop only hammers the login gate.
+        if (error.statusCode != 401 &&
+            error.statusCode != 403 &&
+            existing != null) {
+          _scheduleReconnect();
+        }
+      }
+      rethrow;
     } catch (_) {
       // The connecting/reconnecting state was already published. A failed
       // ticket mint (expired dashboard password, 404, network) must end in a
@@ -516,7 +535,26 @@ class DesktopGatewayClient implements SlashCommandGateway {
       client.rotateTicket(ticket);
     }
     try {
+      // A fresh socket must learn the profile; a reconnect of an authority
+      // socket also waits for the new greeting so its first resume cannot
+      // briefly use legacy parameters. Legacy reconnects skip the grace.
+      final waitForGreeting =
+          existing == null ||
+          client.wireProfile == GatewayWireProfile.authority;
       await client.connect();
+      // `connect()` completes when the TCP/WebSocket upgrade is live; the
+      // greeting that names the wire profile is a separate event. Wait briefly
+      // on a fresh authority socket so an immediately-arriving `gateway.ready`
+      // is folded in before the first resume/create decides its payload.
+      if (waitForGreeting) {
+        try {
+          await client.waitForGatewayReady(
+            timeout: const Duration(milliseconds: 250),
+          );
+        } catch (_) {
+          // No greeting: the retained/default profile remains authoritative.
+        }
+      }
     } catch (_) {
       // A reconnect attempt that never came up keeps its client: close()
       // clears the replay watermarks and this instance is their only carrier,
@@ -567,6 +605,8 @@ class DesktopGatewayClient implements SlashCommandGateway {
         _dispatchConnectionState(DesktopConnectionState.connected);
       } else if (identical(_ws, client)) {
         _gatewaySessionIds.clear();
+        _sessionRevisions.clear();
+        _sessionExecutionGenerations.clear();
         _dispatchConnectionState(DesktopConnectionState.disconnected);
         // A socket that was once live and then dropped (phone sleep,
         // heartbeat timeout, gateway restart) must come back on its own:
@@ -654,10 +694,18 @@ class DesktopGatewayClient implements SlashCommandGateway {
         runtimeSessionId: resumed.runtimeSessionId,
         storedSessionId: storedSessionId,
         resumed: resumed,
+        revision: resumed.revision,
+        executionGeneration: resumed.executionGeneration,
       );
     } on JsonRpcError catch (error) {
+      final authorityMissing =
+          client.wireProfile == GatewayWireProfile.authority &&
+          error.code == 4001 &&
+          (error.reason == 'not_found' ||
+              error.message.toLowerCase().contains('not_found'));
       if (error.code != 4007 &&
-          !error.message.toLowerCase().contains('session not found')) {
+          !error.message.toLowerCase().contains('session not found') &&
+          !authorityMissing) {
         rethrow;
       }
       // New mobile chats do not exist in Hermes yet. Stock Hermes rejects a
@@ -671,6 +719,8 @@ class DesktopGatewayClient implements SlashCommandGateway {
       return _DesktopGatewayBinding(
         runtimeSessionId: created.runtimeSessionId,
         storedSessionId: created.storedSessionId,
+        revision: created.revision,
+        executionGeneration: created.executionGeneration,
       );
     }
   }
@@ -725,6 +775,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
         _storedSessionIds[mobileSessionId] != binding.storedSessionId;
     _gatewaySessionIds[mobileSessionId] = binding.runtimeSessionId;
     _storedSessionIds[mobileSessionId] = binding.storedSessionId;
+    _rememberAuthorityFence(mobileSessionId, binding);
     final resumedYolo = binding.resumed?.info['yolo'];
     if (resumedYolo is bool) {
       _sessionYolo[mobileSessionId] = resumedYolo;
@@ -760,6 +811,9 @@ class DesktopGatewayClient implements SlashCommandGateway {
       // The resume payload carries unanswered server→client requests. Deliver
       // only after the runtime sid is mapped back to this mobile chat.
       _ws?.deliverOpenRequests(resumed.openRequests);
+    }
+    if (resumed != null && resumed.prompts.isNotEmpty) {
+      _ingestAuthorityPrompts(mobileSessionId, resumed.prompts);
     }
     final inflight = resumed?.inflight;
     final error = inflight?['error']?.toString().trim() ?? '';
@@ -811,6 +865,176 @@ class DesktopGatewayClient implements SlashCommandGateway {
           ? null
           : LiveTurnProjection.fromResume(_resumePayload(resumedForProjection)),
     );
+  }
+
+  void _rememberAuthorityFence(
+    String mobileSessionId,
+    _DesktopGatewayBinding binding,
+  ) {
+    if (binding.revision > 0) {
+      _sessionRevisions[mobileSessionId] = binding.revision;
+    }
+    if (binding.executionGeneration > 0) {
+      _sessionExecutionGenerations[mobileSessionId] =
+          binding.executionGeneration;
+    }
+  }
+
+  /// Registers authority live prompts returned by `session.resume`.
+  void _ingestAuthorityPrompts(
+    String mobileSessionId,
+    Iterable<dynamic> prompts, {
+    WsClient? client,
+  }) {
+    final socket = client ?? _ws;
+    if (socket == null) return;
+    for (final raw in prompts) {
+      if (raw is! Map) continue;
+      _registerAuthorityPrompt(
+        socket,
+        Map<String, dynamic>.from(raw),
+        mobileSessionId: mobileSessionId,
+      );
+    }
+  }
+
+  /// Registers one authority `approval.request` / `clarify.request` event.
+  ///
+  /// The event is projected into the same pod-facing registry as a server
+  /// request so notifications, Activity, and ChatScreen need no parallel
+  /// prompt store. The answer path is different: [GatewayServerRequest.authority]
+  /// sends `approval.respond` / `clarify.respond`, never a JSON-RPC result.
+  void _registerAuthorityPrompt(
+    WsClient client,
+    Map<String, dynamic> data, {
+    String? mobileSessionId,
+  }) {
+    final promptId = data['prompt_id']?.toString().trim() ?? '';
+    if (promptId.isEmpty) return;
+    final generation = (data['execution_generation'] as num?)?.toInt();
+    if (generation == null) return;
+    final rawKind =
+        data['kind']?.toString() ??
+        data['type']?.toString() ??
+        data['method']?.toString();
+    final method = rawKind == 'clarify' ? 'clarify' : 'approval';
+    final sessionId = data['session_id']?.toString().trim() ?? '';
+    final resolvedMobile = mobileSessionId ?? _mobileSessionIdFor(sessionId);
+    // Resume `prompts` are snapshot rows without a `session_id`; the mapping
+    // established by this resume is the only way to route their answer.
+    final runtimeSessionId = sessionId.isNotEmpty
+        ? sessionId
+        : (_gatewaySessionIds[resolvedMobile ?? ''] ?? '');
+
+    final params = Map<String, dynamic>.from(data);
+    params['session_id'] = runtimeSessionId;
+    params['prompt_id'] = promptId;
+    params['execution_generation'] = generation;
+    if (method == 'clarify' && params['questions'] is! List) {
+      final question = params['question']?.toString().trim() ?? '';
+      if (question.isNotEmpty) {
+        params['questions'] = [
+          {
+            'qid': promptId,
+            'question': question,
+            'choices': params['choices'] is List ? params['choices'] : const [],
+            'multi_select': params['multi_select'] == true,
+          },
+        ];
+      }
+    }
+
+    final registryKey = _serverRequestKey(client, promptId);
+    final existing = _serverRequests[registryKey];
+    if (existing != null) return;
+
+    final request = GatewayServerRequest.authority(
+      promptId: promptId,
+      method: method,
+      params: params,
+      executionGeneration: generation,
+      respond: (result) => _respondAuthorityPrompt(
+        client,
+        method: method,
+        sessionId: runtimeSessionId,
+        promptId: promptId,
+        generation: generation,
+        result: result,
+      ),
+    );
+    _serverRequestMobileSessionIds[registryKey] = resolvedMobile;
+    final accepted = _handleServerRequest(client, request);
+    if (!accepted) {
+      // The registry ignores nothing it claims; this is defensive only.
+      _serverRequestMobileSessionIds.remove(registryKey);
+    }
+  }
+
+  /// Sends a canonical answer for an authority live prompt.
+  ///
+  /// The registry answer API is synchronous (it also serves legacy server
+  /// requests), so the RPC is dispatched fire-and-forget; the prompt is
+  /// removed optimistically by the caller exactly as server requests are.
+  bool _respondAuthorityPrompt(
+    WsClient client, {
+    required String method,
+    required String sessionId,
+    required String promptId,
+    required int generation,
+    required Map<String, dynamic> result,
+  }) {
+    final base = <String, dynamic>{
+      'session_id': sessionId,
+      'execution_generation': generation,
+      'prompt_id': promptId,
+    };
+    if (method == 'clarify') {
+      unawaited(
+        client
+            .send('clarify.respond', {
+              ...base,
+              'answer': result['answer']?.toString() ?? '',
+            }, includeProfile: false)
+            .catchError((_) => <String, dynamic>{}),
+      );
+    } else {
+      unawaited(
+        client
+            .send('approval.respond', {
+              ...base,
+              'choice': result['choice']?.toString() ?? 'deny',
+            }, includeProfile: false)
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
+    return true;
+  }
+
+  /// Closes an authority prompt named by `approval.settled` / `clarify.settled`.
+  void _handleAuthoritySettled(StreamEvent event) {
+    final promptId = event.data['prompt_id']?.toString().trim() ?? '';
+    if (promptId.isEmpty) return;
+    String? match;
+    for (final entry in _serverRequests.entries) {
+      if (entry.value.authority && entry.value.promptId == promptId) {
+        match = entry.key;
+        break;
+      }
+    }
+    if (match == null) return;
+    final mobileSessionId = _serverRequestMobileSessionIds[match];
+    final method = _serverRequests[match]?.method ?? 'approval';
+    _forgetServerRequest(match);
+    if (mobileSessionId != null) {
+      _dispatchAsyncEvent(
+        mobileSessionId,
+        StreamEvent(
+          type: 'request.cancel',
+          data: {'id': match, 'method': method},
+          sessionId: event.sessionId,
+        ),
+      );
+    }
   }
 
   /// Re-shapes a typed resume answer back into the wire payload the projection
@@ -1105,11 +1329,19 @@ class DesktopGatewayClient implements SlashCommandGateway {
           runtimeSessionId: resumed.runtimeSessionId,
           storedSessionId: storedSessionId,
           resumed: resumed,
+          revision: resumed.revision,
+          executionGeneration: resumed.executionGeneration,
         ),
       );
     } on JsonRpcError catch (error) {
+      final authorityMissing =
+          client.wireProfile == GatewayWireProfile.authority &&
+          error.code == 4001 &&
+          (error.reason == 'not_found' ||
+              error.message.toLowerCase().contains('not_found'));
       if (error.code != 4007 &&
-          !error.message.toLowerCase().contains('session not found')) {
+          !error.message.toLowerCase().contains('session not found') &&
+          !authorityMissing) {
         rethrow;
       }
       // The runtime mapping is stale; drop it so the next session-scoped call
@@ -1133,10 +1365,112 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// gateway without `projects.*` surfaces a [ProjectsUnsupportedException]
   /// instead of an error state, so callers can fall back to local grouping.
   ProjectsGatewayClient get projects {
-    return _projects ??= ProjectsGatewayClient((method, params) async {
-      final client = await _connectControl();
-      return client.send(method, params);
-    }, capabilities: _capabilities);
+    return _projects ??= ProjectsGatewayClient(
+      (method, params) async {
+        final client = await _connectControl();
+        return client.send(method, params);
+      },
+      capabilities: _capabilities,
+      isAuthority: () => _ws?.wireProfile != GatewayWireProfile.legacyDashboard,
+      workspaceMove: ({required sessionKey, required cwd}) async {
+        final client = await _connectControl();
+        if (client.wireProfile != GatewayWireProfile.authority) {
+          final response = await client.send('session.workspace.move', {
+            'session_key': sessionKey,
+            'cwd': cwd,
+          });
+          final error = response['error'];
+          if (error != null) {
+            throw StateError(
+              'legacy workspace move failed: ${error['message'] ?? error}',
+            );
+          }
+          return;
+        }
+        String? mobileId;
+        for (final entry in _storedSessionIds.entries) {
+          if (entry.value == sessionKey) {
+            mobileId = entry.key;
+            break;
+          }
+        }
+        mobileId ??= sessionKey;
+        var runtimeId = _gatewaySessionIds[mobileId];
+        var revision = _sessionRevisions[mobileId];
+        var generation = _sessionExecutionGenerations[mobileId];
+
+        // A Projects row can name a session this client never opened. The
+        // authority mutate is session-id based, so establish the stored ->
+        // runtime binding (and its fences) before moving it.
+        if (runtimeId == null ||
+            runtimeId.isEmpty ||
+            revision == null ||
+            generation == null) {
+          final resumed = await client.resumeSessionDetails(
+            sessionKey,
+            profile: _sessionProfiles[mobileId],
+          );
+          final binding = _DesktopGatewayBinding(
+            runtimeSessionId: resumed.runtimeSessionId,
+            storedSessionId: sessionKey,
+            resumed: resumed,
+            revision: resumed.revision,
+            executionGeneration: resumed.executionGeneration,
+          );
+          _rememberBinding(mobileId, binding);
+          runtimeId = binding.runtimeSessionId;
+          revision = binding.revision;
+          generation = binding.executionGeneration;
+        }
+
+        var expectedRevision = revision;
+        for (var attempt = 0; attempt < 2; attempt++) {
+          final response = await client.send('session.mutate', {
+            'session_id': runtimeId!,
+            'request_id': const Uuid().v4(),
+            'expected_revision': expectedRevision,
+            'expected_generation': generation!,
+            'operation': 'workspace',
+            'payload': {'cwd': cwd},
+          }, includeProfile: false);
+          final error = response['error'];
+          if (error == null) {
+            final result = response['result'];
+            final nextRevision = result is Map ? result['revision'] : null;
+            if (nextRevision is num) {
+              _sessionRevisions[mobileId] = nextRevision.toInt();
+            }
+            _sessionExecutionGenerations[mobileId] = generation;
+            return;
+          }
+          final reason = _authorityErrorReason(error);
+          if (attempt == 0 &&
+              (reason == 'revision_conflict' || reason == 'stale_generation')) {
+            final resumed = await client.resumeSessionDetails(
+              sessionKey,
+              profile: _sessionProfiles[mobileId],
+            );
+            _rememberBinding(
+              mobileId,
+              _DesktopGatewayBinding(
+                runtimeSessionId: resumed.runtimeSessionId,
+                storedSessionId: sessionKey,
+                resumed: resumed,
+                revision: resumed.revision,
+                executionGeneration: resumed.executionGeneration,
+              ),
+            );
+            runtimeId = resumed.runtimeSessionId;
+            expectedRevision = resumed.revision;
+            generation = resumed.executionGeneration;
+            continue;
+          }
+          throw StateError(
+            'authority workspace move failed: ${error['message'] ?? error}',
+          );
+        }
+      },
+    );
   }
 
   // ── Bots (Bot Mode's roster over profiles) ───────────────────────────
@@ -1213,11 +1547,17 @@ class DesktopGatewayClient implements SlashCommandGateway {
     if (existing != null) return existing;
 
     final client = await _connectControl();
+    final authority = client.wireProfile == GatewayWireProfile.authority;
+    final idempotencyKey = 'hermes-android-bot-chat-$scope';
     final created = await client.send('session.create', {
       'profile': scope,
       'title': botChatTitle,
       'hidden': true,
-      'idempotency_key': 'hermes-android-bot-chat-$scope',
+      if (authority)
+        'request_id': idempotencyKey
+      else
+        'idempotency_key': idempotencyKey,
+      if (authority) 'source': 'cli',
     });
     if (created['error'] != null) {
       throw StateError(
@@ -1494,6 +1834,10 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// siblings nor escape into the socket's message pump, so its failure is
   /// swallowed here.
   void _dispatchAsyncEvent(String mobileSessionId, StreamEvent event) {
+    final rawGeneration = event.data['execution_generation'];
+    if (rawGeneration is num) {
+      _sessionExecutionGenerations[mobileSessionId] = rawGeneration.toInt();
+    }
     if (_asyncListeners.isEmpty) return;
     for (final entry in List.of(_asyncListeners.entries)) {
       final acceptsSession = _asyncListenerAccepts[entry.key];
@@ -1585,10 +1929,8 @@ class DesktopGatewayClient implements SlashCommandGateway {
   }) async {
     await _callSessionScoped(
       sessionId,
-      (gateway) => gateway.client.detachImage(
-        sessionId: gateway.sessionId,
-        path: path,
-      ),
+      (gateway) =>
+          gateway.client.detachImage(sessionId: gateway.sessionId, path: path),
     );
   }
 
@@ -1643,15 +1985,29 @@ class DesktopGatewayClient implements SlashCommandGateway {
     client.onServerRequest = (request) => _handleServerRequest(client, request);
     client.onConnectionClosed = () => _forgetServerRequestsFrom(client);
     client.onStreamEvent = (event) {
+      if (event.type == 'approval.settled' || event.type == 'clarify.settled') {
+        _handleAuthoritySettled(event);
+        return;
+      }
+      if ((event.type == 'approval.request' ||
+              event.type == 'clarify.request') &&
+          (event.data['prompt_id']?.toString().trim().isNotEmpty ?? false)) {
+        final authorityData = Map<String, dynamic>.from(event.data);
+        authorityData['kind'] ??= event.type == 'clarify.request'
+            ? 'clarify'
+            : 'approval';
+        _registerAuthorityPrompt(client, authorityData);
+        return;
+      }
       if (!shouldBridgeAsyncEvent(event.type)) return;
       if (event.type == 'approval.cancelled') {
         _handleApprovalCancelled(event);
         return;
       }
       if (event.type == 'session.reclaimed') {
-        final mobileSessionId = _mobileSessionIdFor(
-          event.data['session_id']?.toString(),
-        ) ?? _mobileSessionIdFor(event.data['stored_session_id']?.toString());
+        final mobileSessionId =
+            _mobileSessionIdFor(event.data['session_id']?.toString()) ??
+            _mobileSessionIdFor(event.data['stored_session_id']?.toString());
         if (mobileSessionId != null) {
           dismissPromptsForSession(mobileSessionId);
         }
@@ -1805,13 +2161,17 @@ class DesktopGatewayClient implements SlashCommandGateway {
     if (!supported.contains(request.method)) return false;
 
     final gatewaySessionId = request.params['session_id']?.toString() ?? '';
-    final mobileSessionId = _mobileSessionIdFor(gatewaySessionId);
-
     final requestId = _serverRequestKey(client, request.id);
+    final mobileSessionId =
+        _mobileSessionIdFor(gatewaySessionId) ??
+        _serverRequestMobileSessionIds[requestId];
+
     _serverRequests[requestId] = request;
     _serverRequestRegisteredAt.putIfAbsent(requestId, DateTime.now);
     _serverRequestClients[requestId] = client;
-    _serverRequestMobileSessionIds[requestId] = mobileSessionId;
+    if (mobileSessionId != null) {
+      _serverRequestMobileSessionIds[requestId] = mobileSessionId;
+    }
     final data = Map<String, dynamic>.from(request.params);
     data['server_request_id'] = requestId;
 
@@ -1996,6 +2356,27 @@ class DesktopGatewayClient implements SlashCommandGateway {
     }
     final client = await _connectControl();
     final stored = _storedSessionIds[sessionId] ?? sessionId;
+    if (client.wireProfile == GatewayWireProfile.authority) {
+      try {
+        final resumed = await client.resumeSessionDetails(
+          stored,
+          profile: scopedProfile,
+        );
+        _rememberBinding(
+          sessionId,
+          _DesktopGatewayBinding(
+            runtimeSessionId: resumed.runtimeSessionId,
+            storedSessionId: stored,
+            resumed: resumed,
+            revision: resumed.revision,
+            executionGeneration: resumed.executionGeneration,
+          ),
+        );
+      } catch (_) {
+        // The session may have been reaped; a later action will create it.
+      }
+      return;
+    }
     final params = <String, dynamic>{
       'session_id': stored,
       'omit_messages': true,
@@ -2091,11 +2472,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
           ),
         );
       }
-      _forgetServerRequest(
-        requestId,
-        dispatchQueued: false,
-        publish: false,
-      );
+      _forgetServerRequest(requestId, dispatchQueued: false, publish: false);
     }
     _serverApprovalByMobileSession.remove(mobileSessionId);
     _publishPendingPrompts();
@@ -2181,9 +2558,9 @@ class DesktopGatewayClient implements SlashCommandGateway {
   }
 
   void _handleApprovalCancelled(StreamEvent event) {
-    final mobileSessionId = _mobileSessionIdFor(
-      event.data['session_id']?.toString(),
-    ) ?? _mobileSessionIdFor(event.data['stored_session_id']?.toString());
+    final mobileSessionId =
+        _mobileSessionIdFor(event.data['session_id']?.toString()) ??
+        _mobileSessionIdFor(event.data['stored_session_id']?.toString());
     if (mobileSessionId == null) return;
     final rawIds = event.data['request_ids'];
     final requestIds = rawIds is List
@@ -2244,8 +2621,71 @@ class DesktopGatewayClient implements SlashCommandGateway {
     if (gatewaySessionId == null || client == null || !client.isConnected) {
       return false;
     }
-    await client.interruptSession(gatewaySessionId);
-    return true;
+    var generation =
+        client.executionGenerationFor(gatewaySessionId) ??
+        _sessionExecutionGenerations[sessionId];
+    if (client.wireProfile == GatewayWireProfile.authority &&
+        generation == null) {
+      // A reconnect can hand us a runtime id before any turn event / resume
+      // taught this client its generation; authority interrupt is
+      // generation-bound, so refresh the binding instead of failing Stop.
+      final binding = await _resumeOrCreateSingle(
+        client,
+        sessionId,
+        workingDirectory: _workingDirectories[sessionId],
+        profile: _sessionProfiles[sessionId],
+      );
+      _rememberBinding(sessionId, binding);
+      generation =
+          _sessionExecutionGenerations[sessionId] ??
+          client.executionGenerationFor(binding.runtimeSessionId);
+    }
+    try {
+      await client.interruptSession(
+        gatewaySessionId,
+        executionGeneration: generation,
+      );
+      return true;
+    } on JsonRpcError catch (error) {
+      if (!_isStaleGeneration(error)) rethrow;
+      final binding = await _resumeOrCreateSingle(
+        client,
+        sessionId,
+        workingDirectory: _workingDirectories[sessionId],
+        profile: _sessionProfiles[sessionId],
+      );
+      _rememberBinding(sessionId, binding);
+      final refreshedGeneration =
+          _sessionExecutionGenerations[sessionId] ??
+          client.executionGenerationFor(binding.runtimeSessionId);
+      await client.interruptSession(
+        binding.runtimeSessionId,
+        executionGeneration: refreshedGeneration,
+      );
+      return true;
+    }
+  }
+
+  static bool _isStaleGeneration(JsonRpcError error) {
+    final message = error.message.toLowerCase();
+    return error.reason == 'stale_generation' ||
+        message.contains('stale_generation') ||
+        message.contains('stale generation');
+  }
+
+  static String? _authorityErrorReason(Object? error) {
+    if (error is! Map) return null;
+    final direct = error['reason']?.toString();
+    final data = error['data'];
+    if (direct != null && direct.isNotEmpty) return direct;
+    if (data is Map) {
+      final nested = data['reason']?.toString();
+      if (nested != null && nested.isNotEmpty) return nested;
+    }
+    final message = error['message']?.toString().toLowerCase() ?? '';
+    if (message.contains('revision_conflict')) return 'revision_conflict';
+    if (message.contains('stale_generation')) return 'stale_generation';
+    return null;
   }
 
   /// Resolves an approval against an exact peer request when available, or
@@ -2335,6 +2775,13 @@ class DesktopGatewayClient implements SlashCommandGateway {
     final serverRequest = _serverRequests[requestId];
     if (serverRequest == null && _isServerRequestKey(requestId)) {
       throw StateError('The clarify prompt is no longer active');
+    }
+    if (serverRequest?.authority == true) {
+      if (!serverRequest!.respond({'answer': answer})) {
+        throw StateError('The clarify prompt is no longer active');
+      }
+      _forgetServerRequest(requestId);
+      return;
     }
     final client = serverRequest?.method == 'clarify'
         ? _serverRequestClients[requestId]
@@ -2445,7 +2892,9 @@ class DesktopGatewayClient implements SlashCommandGateway {
     if (client == null || !client.isConnected) {
       throw StateError('The Desktop gateway is no longer connected');
     }
-    final gatewaySessionId = sessionId == null ? null : _gatewaySessionIds[sessionId];
+    final gatewaySessionId = sessionId == null
+        ? null
+        : _gatewaySessionIds[sessionId];
     return client.commandsCatalog(gatewaySessionId);
   }
 
@@ -2558,11 +3007,45 @@ class DesktopGatewayClient implements SlashCommandGateway {
   Future<void> renameSession({
     required String sessionId,
     required String title,
+    String? profile,
   }) async {
-    await _callSessionScoped(
-      sessionId,
-      (gateway) => gateway.client.setSessionTitle(gateway.sessionId, title),
-    );
+    var revision = _sessionRevisions[sessionId];
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final nextRevision = await _callSessionScoped(
+          sessionId,
+          (gateway) => gateway.client.setSessionTitle(
+            gateway.sessionId,
+            title,
+            expectedRevision: revision,
+          ),
+          profile: profile,
+        );
+        if (nextRevision != null) {
+          _sessionRevisions[sessionId] = nextRevision;
+        }
+        return;
+      } on JsonRpcError catch (error) {
+        final message = error.message.toLowerCase();
+        final conflict =
+            error.reason == 'revision_conflict' ||
+            message.contains('revision_conflict') ||
+            message.contains('revision conflict');
+        if (!conflict || attempt > 0) rethrow;
+        final rawRevision = error.data['revision'];
+        if (rawRevision is num) revision = rawRevision.toInt();
+        final client = _ws;
+        if (client == null || !client.isConnected) rethrow;
+        final binding = await _resumeOrCreateSingle(
+          client,
+          sessionId,
+          workingDirectory: _workingDirectories[sessionId],
+          profile: _sessionProfiles[sessionId],
+        );
+        _rememberBinding(sessionId, binding);
+        revision = _sessionRevisions[sessionId] ?? revision;
+      }
+    }
   }
 
   Future<Map<String, dynamic>> branchSession({
@@ -2594,6 +3077,8 @@ class DesktopGatewayClient implements SlashCommandGateway {
     _gatewaySessionIds.clear();
     _storedSessionIds.clear();
     _workingDirectories.clear();
+    _sessionRevisions.clear();
+    _sessionExecutionGenerations.clear();
     _serverRequests.clear();
     _serverRequestClients.clear();
     _serverRequestMobileSessionIds.clear();
@@ -2668,13 +3153,15 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// resumes or creates a session just to answer "does this chat have work?".
   Future<Map<String, LiveWorkCounts>> liveWorkRoster({String? profile}) async {
     final params = <String, dynamic>{
-      if (profile != null && profile.trim().isNotEmpty) 'profile': profile.trim(),
+      if (profile != null && profile.trim().isNotEmpty)
+        'profile': profile.trim(),
     };
     final response = await callControl('subagent.roster', params);
     final result = _rpcResult('subagent.roster', response);
     final counts = <String, LiveWorkCounts>{};
-    for (final row in (result['sessions'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()) {
+    for (final row
+        in (result['sessions'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()) {
       final sessionId = row['session_id']?.toString().trim() ?? '';
       if (sessionId.isEmpty) continue;
       counts[sessionId] = LiveWorkCounts.fromJson(row);
@@ -2744,11 +3231,15 @@ class _DesktopGatewayBinding {
   final String runtimeSessionId;
   final String storedSessionId;
   final ResumedGatewaySession? resumed;
+  final int revision;
+  final int executionGeneration;
   bool resumeStateDelivered = false;
 
   _DesktopGatewayBinding({
     required this.runtimeSessionId,
     required this.storedSessionId,
     this.resumed,
+    this.revision = 0,
+    this.executionGeneration = 0,
   });
 }

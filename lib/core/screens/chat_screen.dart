@@ -58,6 +58,7 @@ import '../utils/chat_history_scroll.dart';
 import '../utils/message_content.dart';
 import '../utils/message_time.dart';
 import '../utils/responsive.dart';
+import '../utils/system_event.dart';
 import '../utils/turn_recovery_fallback.dart';
 import 'files_screen.dart';
 import '../widgets/context_usage_bar.dart';
@@ -76,6 +77,7 @@ import '../widgets/media_artifact_card.dart';
 import '../widgets/message_attachment_row.dart';
 import '../widgets/slash_command_dropdown.dart';
 import '../widgets/slash_command_notice_card.dart';
+import '../widgets/system_event_card.dart';
 import '../widgets/voice_composer_controls.dart';
 
 import 'package:hermes_android/core/l10n/l10n.dart';
@@ -2142,12 +2144,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _exportConversation() async {
     final buffer = StringBuffer('# ${widget.session.title}\n\n');
     for (final message in _messages) {
-      final role = message['role']?.toString();
-      if (role != 'user' && role != 'assistant' && role != 'agent') continue;
-      final content = stripToolResultText(
-        messageContentToText(message['content']),
-      ).trim();
+      final content = chatDisplayTextForRow(message)?.trim() ?? '';
       if (content.isEmpty) continue;
+      final role = message['role']?.toString();
       buffer
         ..writeln(
           role == 'user'
@@ -2379,7 +2378,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         });
         return;
       }
-      final merged = _mergeOlderRows(page, _messages);
+      final merged = mergeChatHistoryRows(page, _messages);
       setState(() {
         _messages = merged;
         _loadingOlderHistory = false;
@@ -2403,33 +2402,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         SnackBar(content: Text('$error')),
       );
     }
-  }
-
-  List<Map<String, dynamic>> _mergeOlderRows(
-    List<Map<String, dynamic>> older,
-    List<Map<String, dynamic>> current,
-  ) {
-    final byId = <Object, Map<String, dynamic>>{};
-    final withoutId = <Map<String, dynamic>>[];
-    for (final row in [...older, ...current]) {
-      final id = row['id'];
-      if (id == null) {
-        withoutId.add(row);
-      } else {
-        byId[id] = row;
-      }
-    }
-    final merged = <Map<String, dynamic>>[
-      ...withoutId,
-      ...byId.values,
-    ];
-    merged.sort((a, b) {
-      final aId = a['id'];
-      final bId = b['id'];
-      if (aId is int && bId is int) return aId.compareTo(bId);
-      return 0;
-    });
-    return merged;
   }
 
   bool _isNearEnd([ScrollMetrics? metrics]) {
@@ -6783,6 +6755,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   key: ValueKey<String>('slash-command-notice-${item.identity}'),
                   command: item.command,
                   output: item.output,
+                );
+              }
+              if (item is SystemEvent) {
+                return SystemEventCard(
+                  key: ValueKey<String>('system-event-${item.identity}'),
+                  event: item,
                 );
               }
               if (item is GatewayNotice) {

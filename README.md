@@ -1,4 +1,4 @@
-# Hermes Android — v3.3.3 (community fork)
+# Hermes Android — v3.3.4 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
@@ -29,13 +29,16 @@ adds:
 
 - Chinese-first UI work and additional `zh` / `zh_Hans` strings on top of the
   upstream localization catalogue.
-- Compatibility with the Hermes **0.23.2 legacy dashboard**: Desktop Gateway
-  JSON-RPC over `/api/ws` on port `9119`, same-origin REST, mutation fences,
-  lifecycle events, and Projects cache/list refresh.
+- Compatibility with the Hermes **Webapp / gateway listener (session authority)**
+  as the primary transport, plus the legacy dashboard: Desktop Gateway
+  JSON-RPC over `/api/ws`, same-origin REST, mutation fences, lifecycle
+  events, and Projects cache/list refresh.
 - A **100-row** chat transcript window with offset backfill; **3.3.2** adds
   `include_compacted=true` durable display history, plus projection of stored
   `/skill` invocations to the typed command instead of the full skill body.
   **3.3.3** adds a **Load more** control for older transcript pages.
+  **3.3.4** adds Webapp/session-authority transport, system-event cards, and
+  session renaming, and removes the retired pre-V3 screens.
 - Independent Android `versionCode` releases with a fork-owned `versionName`
   after the upstream-aligned `3.2.8`. Upstream is ported feature by feature;
   this fork does not merge the upstream tree wholesale.
@@ -57,7 +60,7 @@ upstream remains the canonical project for new features.
 
 ## Current release
 
-- Version: **3.3.3** (build 3012), a patch release on the fork-owned 3.3 line;
+- Version: **3.3.4** (build 3013), a patch release on the fork-owned 3.3 line;
   upstream snapshot remains `v3.2.8` (`aec3041`).
 - Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
 - Recommended APK for modern phones: ARM64 build from the local release
@@ -67,7 +70,7 @@ upstream remains the canonical project for new features.
   signed with upstream's production release key. Verify the certificate before
   installing if that distinction matters to you.
 - **Switching from upstream:** upstream `v3.2.8` packages use base `3036`
-  (arm64 `30362`), which is higher than this fork's `3012`/`30122` and is
+  (arm64 `30362`), which is higher than this fork's `3013`/`30132` and is
   signed with a different key. Uninstall the upstream build before installing
   a fork APK; an in-place downgrade is rejected by Android.
 - Upstream's own releases remain available from the
@@ -75,6 +78,12 @@ upstream remains the canonical project for new features.
 
 > **Load more:** 3.3.3 adds a control at the top of the transcript that fetches
 > older pages with `include_compacted=true` and preserves the scroll position.
+
+> **3.3.4:** server-injected background-process, async and goal-scaffolding
+> rows render as compact, collapsible system-event cards instead of full user
+> bubbles. It also removes audit-confirmed dead chat/UI branches and duplicate
+> helpers, adds session rename to the V3 Chats menu, and removes the retired
+> pre-V3 session list/Home/Spaces screens.
 
 ## Built-in plugin: User todo
 
@@ -762,7 +771,7 @@ cp build/app/outputs/flutter-apk/app-*-release.apk release-apks/
 block in `android/app/build.gradle.kts` derives per-ABI codes as
 `base * 10 + ABI code` (armeabi-v7a = 1, arm64-v8a = 2, x86_64 = 3), so the
 codes stay ordered armeabi-v7a < arm64-v8a < x86_64 as fdroiddata requires.
-For v3.3.3, base `3012` therefore produces codes `30121`/`30122`/`30123`.
+For v3.3.4, base `3013` therefore produces codes `30131`/`30132`/`30133`.
 CI reads the completed arm64 APK with `aapt` and fails if that relationship
 drifts. Release-floor checks continue to apply to the base value and must not
 be weakened to rely on the ABI code.

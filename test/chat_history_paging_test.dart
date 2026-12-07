@@ -126,6 +126,63 @@ void main() {
     expect(ids.toSet(), hasLength(ids.length));
   });
 
+  test('does not let injected background rows satisfy the user-row gate', () async {
+    final tail = <Map<String, dynamic>>[
+      _row(
+        100,
+        'user',
+        content:
+            '[IMPORTANT: Background process proc_x completed normally '
+            '(exit code 0).\nOutput:\ndone',
+      ),
+      for (var i = 1; i <= 99; i++) _tool(i),
+    ];
+    final older = <Map<String, dynamic>>[
+      _row(200, 'user', content: 'human prompt'),
+      _row(201, 'assistant', content: 'answer'),
+    ];
+    final offsets = <int>[];
+
+    final merged = await loadRecentChatHistory(
+      loadPage: (offset) async {
+        offsets.add(offset);
+        return offset == 0 ? tail : older;
+      },
+    );
+
+    expect(offsets, [0, 100]);
+    expect(merged.any((row) => row['content'] == 'human prompt'), isTrue);
+  });
+
+  test('merges an older page with current rows using one contract', () {
+    final older = <Map<String, dynamic>>[
+      _row(10, 'user', content: 'old'),
+      _row(11, 'assistant', content: 'old reply'),
+      {'role': 'user', 'content': 'no-id older'},
+    ];
+    final current = <Map<String, dynamic>>[
+      _row(11, 'assistant', content: 'newer reply'),
+      _row(12, 'user', content: 'tail'),
+      {'role': 'assistant', 'content': 'no-id current'},
+    ];
+
+    final merged = mergeChatHistoryRows(older, current);
+
+    expect(
+      merged.where((row) => row['id'] == 11).single['content'],
+      'newer reply',
+    );
+    expect(merged.map((row) => row['id']).whereType<int>().toList(), [
+      10,
+      11,
+      12,
+    ]);
+    expect(
+      merged.where((row) => row['id'] == null).map((row) => row['content']),
+      ['no-id older', 'no-id current'],
+    );
+  });
+
   test('caps the number of pages fetched', () async {
     var calls = 0;
     final merged = await loadRecentChatHistory(

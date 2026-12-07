@@ -62,3 +62,6 @@ mutation-test-report/
 # Hermes agent local artifacts (plans, review evidence, session scratch)
 .hermes/
 review-evidence/
+
+# Generated graphify output is local-only
+/graphify-out/

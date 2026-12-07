@@ -13,24 +13,7 @@ class AppLocalizationsKo extends AppLocalizations {
       '일회성 질문입니다. 72시간 후에 자동으로 보관 처리되며, 보관할 가치가 있는 내용은 기억에 유지됩니다.';
 
   @override
-  String get ai_full_text => 'AI + 전문 검색';
-
-  @override
-  String get ai_search_model => 'AI 검색 모델';
-
-  @override
-  String ai_searched_for(Object aiRewrittenQuery) {
-    return 'AI 검색어: $aiRewrittenQuery';
-  }
-
-  @override
   String get ai_assisted_filing => 'AI 지원 정리';
-
-  @override
-  String get api_key => 'API 키';
-
-  @override
-  String get api_server_key_from_hermes_env => '~/.hermes/.env의 API_SERVER_KEY';
 
   @override
   String get active => '활성';
@@ -69,9 +52,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get all_chats => '모든 채팅';
-
-  @override
-  String get all_stored_message_content => '저장된 모든 메시지 콘텐츠';
 
   @override
   String get allow_for_this_session => '이번 세션 동안 허용';
@@ -128,9 +108,6 @@ class AppLocalizationsKo extends AppLocalizations {
       '아티팩트, 첨부 파일, 생성된 미디어';
 
   @override
-  String get ask_ai_to_find_a_conversation => 'AI에게 대화 찾기 요청';
-
-  @override
   String get assets => '에셋';
 
   @override
@@ -174,6 +151,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get background_task_completed_description => '백그라운드 터미널 명령이 완료되었습니다.';
 
   @override
+  String get system_event_background => 'Background task';
+
+  @override
+  String get system_event_background_failed => 'Background task failed';
+
+  @override
+  String get system_event_async => 'Async task';
+
+  @override
+  String get system_event_goal_set => 'Goal set';
+
+  @override
   String get backup_restore => '백업 및 복원';
 
   @override
@@ -195,12 +184,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get branch => '분기';
 
   @override
-  String get branch_chat => '채팅 분기';
-
-  @override
-  String get branch_created_in_hermes_history => 'Hermes 기록에 분기가 생성되었습니다.';
-
-  @override
   String get browse_and_manage_your_hermes_agent_sessions_from_your_phone =>
       '휴대전화에서 Hermes Agent 세션을 탐색하고 관리하세요. 로컬 네트워크에서 실행 중인 Hermes 대시보드에 연결합니다.';
 
@@ -218,17 +201,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get cancel_voice_input => '음성 입력 취소';
 
   @override
-  String cannot_reach(Object host, Object port) {
-    return '$host:$port에 연결할 수 없습니다.';
-  }
-
-  @override
   String cannot_reach_check_the_host_and_port(Object host, Object port) {
     return '$host:$port에 연결할 수 없습니다. 호스트와 포트를 확인하세요.';
   }
-
-  @override
-  String get change_ai_search_model => 'AI 검색 모델 변경';
 
   @override
   String changes_the_default_for_use_the_selector_in_a_chat(Object label) {
@@ -268,13 +243,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get check_the_connection_and_try_again => '연결을 확인하고 다시 시도하세요.';
 
   @override
-  String get choose_a_small_model_to_rewrite_queries => '쿼리를 재작성할 소형 모델을 선택하세요';
-
-  @override
-  String get choose_an_ai_search_model_before_using_ai_search =>
-      'AI 검색을 사용하기 전에 AI 검색 모델을 선택하세요.';
-
-  @override
   String get choose_an_active_project_next => '다음으로 활성 프로젝트 선택';
 
   @override
@@ -290,9 +258,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get choose_images => '이미지 선택';
 
   @override
-  String get choose_its_destination_space => '대상 스페이스 선택';
-
-  @override
   String get clear_search => '검색 지우기';
 
   @override
@@ -303,9 +268,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get code_format => 'Code';
-
-  @override
-  String get coming_next => '예정된 기능';
 
   @override
   String get command => '명령';
@@ -327,14 +289,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get confirm_passphrase => '패스프레이즈 확인';
 
   @override
-  String connecting_to(Object baseUrl) {
-    return '$baseUrl에 연결 중...';
-  }
-
-  @override
-  String get connection_issue => '연결 문제';
-
-  @override
   String
   get connection_switched_the_running_reply_continues_on_the_server_and =>
       '연결이 전환되었습니다. 실행 중인 응답은 서버에서 계속 진행되며 자동으로 다시 연결됩니다.';
@@ -351,9 +305,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get continue_label => '계속';
 
   @override
-  String get continue_working => '작업 계속하기';
-
-  @override
   String get conversations_in_this_project => '이 프로젝트의 대화';
 
   @override
@@ -363,23 +314,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get copy_message => '메시지 복사';
 
   @override
-  String could_not_branch_chat(Object error) {
-    return '채팅을 분기할 수 없습니다: $error';
-  }
-
-  @override
-  String could_not_delete_session(Object error) {
-    return '세션을 삭제할 수 없습니다: $error';
-  }
-
-  @override
   String could_not_deny_the_command(Object error) {
     return '명령을 거부할 수 없습니다: $error';
-  }
-
-  @override
-  String could_not_load_ai_search_models(Object error) {
-    return 'AI 검색 모델을 불러올 수 없습니다: $error';
   }
 
   @override
@@ -391,11 +327,6 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String could_not_load_models_for_this_profile(Object error) {
     return '이 프로필의 모델을 불러올 수 없습니다: $error';
-  }
-
-  @override
-  String could_not_load_more_chats(Object error) {
-    return '채팅을 더 불러올 수 없습니다: $error';
   }
 
   @override
@@ -477,13 +408,6 @@ class AppLocalizationsKo extends AppLocalizations {
       '프로젝트를 먼저 만들면 그 안에 채팅을 보관할 수 있습니다.';
 
   @override
-  String get create_a_space_to_separate_related_conversations =>
-      '관련 대화를 분리할 스페이스를 만드세요.';
-
-  @override
-  String get create_branch => '분기 만들기';
-
-  @override
   String get credit_notifications => '크레딧 알림';
 
   @override
@@ -549,13 +473,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String delete_from_the_remote_hermes_history_this_cannot_be_undone(
-    Object title,
-  ) {
-    return '원격 Hermes 기록에서 \"$title\"을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.';
-  }
-
-  @override
   String get delete_cron_job => 'Cron 작업 삭제';
 
   @override
@@ -569,9 +486,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get delete_project => '프로젝트 삭제';
-
-  @override
-  String get delete_session => '세션을 삭제하시겠습니까?';
 
   @override
   String delete_3(Object projectName) {
@@ -761,9 +675,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get folders => '폴더';
 
   @override
-  String get full_text => '전체 텍스트';
-
-  @override
   String get gateway_api_access => '게이트웨이 API 액세스';
 
   @override
@@ -830,10 +741,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get hide_passphrase => '패스프레이즈 숨기기';
 
   @override
-  String get home_needs_your_recent_chats_to_know_what_deserves_your =>
-      '홈 화면에서 주의가 필요한 항목을 파악하려면 최근 채팅이 필요합니다. 게이트웨이에 연결할 수 있는지 확인한 후 다시 시도하세요.';
-
-  @override
   String get host => '호스트';
 
   @override
@@ -884,11 +791,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get label => '라벨';
 
   @override
-  String last_activity(Object day, Object month, Object year) {
-    return '최근 활동 $year/$month/$day';
-  }
-
-  @override
   String last(Object lastRun) {
     return '마지막: $lastRun';
   }
@@ -921,10 +823,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get location => '위치';
-
-  @override
-  String get make_sure_the_gateway_api_server_is_running_hermes_gateway =>
-      '게이트웨이 API 서버가 실행 중인지 확인하세요\n(hermes gateway status)';
 
   @override
   String matches(String name, String assigned) {
@@ -987,16 +885,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get move_attachment_previous => '첨부 파일을 이전으로 이동';
 
   @override
-  String get move_chat => '채팅 이동';
-
-  @override
   String get move_conversation => '대화 이동';
 
   @override
   String get move_to_project => '프로젝트로 이동';
-
-  @override
-  String get move_to_space => '스페이스로 이동';
 
   @override
   String get moved_to_a_project => '프로젝트로 이동됨';
@@ -1041,9 +933,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get new_label => '신규';
 
   @override
-  String get new_chat => '새 채팅';
-
-  @override
   String get new_chat_2 => '새 채팅';
 
   @override
@@ -1053,9 +942,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get new_project => '새 프로젝트';
-
-  @override
-  String get new_space => '새 스페이스';
 
   @override
   String next(Object nextRun) {
@@ -1077,17 +963,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get no_activity_yet => '아직 활동이 없습니다';
 
   @override
-  String get no_chat_is_blocked_running_or_waiting_to_be_resumed =>
-      '차단되었거나 실행 중이거나 재개 대기 중인 채팅이 없습니다. 준비되면 언제든 새 채팅을 시작하세요.';
-
-  @override
   String no_chats_in_this_project_match(Object searchQuery) {
     return '이 프로젝트에서 “$searchQuery”와(과) 일치하는 채팅이 없습니다.';
   }
-
-  @override
-  String get no_chats_in_this_space_yet_tap_to_start_one =>
-      '이 스페이스에 아직 채팅이 없습니다. +를 눌러 시작하세요.';
 
   @override
   String get no_chats_yet => '아직 채팅이 없습니다';
@@ -1115,9 +993,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get no_memory_entries => '메모리 항목 없음';
 
   @override
-  String get no_message_content_matches => '메시지 내용과 일치하는 항목 없음';
-
-  @override
   String get no_new_messages => '새 메시지 없음';
 
   @override
@@ -1130,9 +1005,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String no_server_project_matches_this_name(Object assigned) {
     return '이 이름과 일치하는 서버 프로젝트가 없습니다 · $assigned';
   }
-
-  @override
-  String get no_sessions_yet => '아직 세션이 없습니다';
 
   @override
   String get no_skills_found => '스킬을 찾을 수 없습니다';
@@ -1151,9 +1023,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get no_turn_needs_your_input_or_has_failed => '입력이 필요하거나 실패한 턴이 없습니다.';
 
   @override
-  String get no_unassigned_chats => '할당되지 않은 채팅이 없습니다.';
-
-  @override
   String get nothing_changed_in_the_last_seven_days => '지난 7일 동안 변경된 내용이 없습니다.';
 
   @override
@@ -1165,9 +1034,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get nothing_is_running => '실행 중인 작업이 없습니다';
-
-  @override
-  String get nothing_needs_you => '조치가 필요한 항목이 없습니다';
 
   @override
   String get nothing_to_migrate => '마이그레이션할 항목이 없습니다';
@@ -1196,9 +1062,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get on_this_device => '이 기기';
-
-  @override
-  String get on_device => '온디바이스';
 
   @override
   String get open_inbox => '받은편지함 열기';
@@ -1301,9 +1164,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get projects_unavailable => '프로젝트를 사용할 수 없습니다';
 
   @override
-  String get projects_activity_new_navigation => '프로젝트, 활동 — 새로운 탐색';
-
-  @override
   String get promote_to_project => '프로젝트로 승격';
 
   @override
@@ -1343,9 +1203,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get reasoning => '추론';
 
   @override
-  String get recently_completed => '최근 완료됨';
-
-  @override
   String get recovering_hermes => 'Hermes 복구 중…';
 
   @override
@@ -1365,9 +1222,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get rename_project => '프로젝트 이름 바꾸기';
-
-  @override
-  String get rename_space => '스페이스 이름 바꾸기';
 
   @override
   String rename_2(Object projectName) {
@@ -1422,9 +1276,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get response_complete_description => '앱이 백그라운드일 때 턴이 완료되었습니다.';
-
-  @override
-  String get response_ready => '응답 준비 완료';
 
   @override
   String get response_stopped => '응답이 중단되었습니다.';
@@ -1525,19 +1376,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get search_all_chats => '모든 채팅 검색';
 
   @override
-  String get search_all_message_content => '모든 메시지 내용 검색';
-
-  @override
   String get search_chats => '채팅 검색';
 
   @override
   String get search_conversations => '대화 검색';
-
-  @override
-  String get search_loaded_chats => '불러온 채팅 검색';
-
-  @override
-  String get search_mode => '검색 모드';
 
   @override
   String get select_one_option_or_enter_another_answer =>
@@ -1566,14 +1408,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get session_sources => '세션 소스';
-
-  @override
-  String get session_deleted_from_remote_hermes => '원격 Hermes에서 세션이 삭제되었습니다.';
-
-  @override
-  String session_search_failed(Object error) {
-    return '세션 검색 실패: $error';
-  }
 
   @override
   String get set_profile_default => '프로필 기본값으로 설정';
@@ -1617,9 +1451,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get space_actions => '스페이스 작업';
-
-  @override
   String get spaces => '스페이스';
 
   @override
@@ -1648,9 +1479,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get starting_hermes => 'Hermes 시작 중…';
-
-  @override
-  String get media_card_download => 'Download file';
 
   @override
   String get media_card_tap_to_download => 'Tap to download';
@@ -1700,9 +1528,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get switch_profile => '프로필 전환';
-
-  @override
   String get system => '시스템';
 
   @override
@@ -1711,9 +1536,6 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get tap_to_add_a_remote_hermes_gateway_api_server_port =>
       '+를 눌러 원격 Hermes 게이트웨이 추가\n(API 서버, 포트 8642)';
-
-  @override
-  String get tap_the_button_to_start_a_new_chat => '+ 버튼을 눌러 새 채팅 시작하기';
 
   @override
   String get telegram_messages => 'Telegram 메시지';
@@ -1746,20 +1568,12 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get the_api_key_could_not_be_stored_securely =>
-      'API 키를 안전하게 저장할 수 없습니다.';
-
-  @override
   String get the_project_will_move_to_archived_its_chats_and_files =>
       '프로젝트가 \'보관됨\'으로 이동합니다. 채팅과 파일은 그대로 유지되며 언제든지 복원할 수 있습니다.';
 
   @override
   String get the_project_will_move_to_archived_its_chats_and_files_2 =>
       '프로젝트가 \'보관됨\'으로 이동합니다. 채팅과 파일은 그대로 유지되며 나중에 복원할 수 있습니다.';
-
-  @override
-  String get the_active_profile_did_not_return_any_selectable_models =>
-      '활성 프로필에서 선택 가능한 모델을 찾을 수 없습니다.';
 
   @override
   String get the_backup_could_not_be_exported => '백업을 내보낼 수 없습니다.';
@@ -1802,10 +1616,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get the_model_only_rewrites_your_question_into_a_short_full =>
-      '모델이 질문을 짧은 전체 텍스트 쿼리로 다시 작성하기만 합니다. Hermes는 호스트에 이미 구성된 제공자 자격 증명을 사용합니다.';
-
-  @override
   String get the_server_has_not_reported_folders_for_this_project_yet =>
       '서버가 아직 이 프로젝트의 폴더를 보고하지 않았습니다. \'더 보기\'에서 전체 파일을 계속 사용할 수 있습니다.';
 
@@ -1831,16 +1641,8 @@ class AppLocalizationsKo extends AppLocalizations {
       '이 Hermes 게이트웨이는 아직 프로젝트 열기를 지원하지 않습니다. 휴대폰에서 프로젝트를 탐색하려면 서버의 Hermes를 업데이트하세요.';
 
   @override
-  String get this_hermes_gateway_is_older_than_server_side_projects_so =>
-      '이 Hermes 게이트웨이는 서버 측 프로젝트보다 구버전이므로 채팅이 이 기기에만 그룹화됩니다. 기기 간에 동일한 프로젝트를 공유하려면 Hermes를 업데이트하세요.';
-
-  @override
   String get this_project_has_no_folder_to_open_the_chat_in =>
       '이 프로젝트에 채팅을 열 폴더가 없습니다. 미할당 상태로 열렸습니다. 채팅을 그룹화하려면 프로젝트에 폴더를 추가하세요.';
-
-  @override
-  String get this_chat_has_no_messages_available_in_the_desktop_session =>
-      '이 채팅에는 아직 Desktop 세션에서 사용할 수 있는 메시지가 없습니다.';
 
   @override
   String get this_creates_a_permanent_rule_in_hermes_review_the_full =>
@@ -1862,16 +1664,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get this_week => '이번 주';
 
   @override
-  String get titles_previews_and_models => '제목, 미리보기 및 모델';
-
-  @override
   String get tool_activity => '도구 활동';
 
   @override
   String get trigger_now => '지금 트리거';
-
-  @override
-  String get turn_completed => '턴 완료';
 
   @override
   String get turn_failed => '턴 실패';
@@ -1909,12 +1705,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get untitled_chat => '제목 없는 채팅';
 
   @override
-  String get untitled_session => '제목 없는 세션';
-
-  @override
-  String get update_api_key => 'API 키 업데이트';
-
-  @override
   String get upload_failed => '업로드 실패';
 
   @override
@@ -1933,9 +1723,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get use_for_cron_jobs_backed_by_scripts => '스크립트 기반 Cron 작업에 사용하세요.';
-
-  @override
-  String get use_on_device => '기기 내 사용';
 
   @override
   String get use_the_attached_content_to_identify_and_fill_the_relevant =>
@@ -2035,10 +1822,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get example_host_hint =>
-      '192.168.1.50, 100.x.y.z 또는 hermes-machine.tailnet.ts.net';
-
-  @override
   String get example_profile_prefix_hint_full =>
       '예: /profile/peter (/api/ 및 /v1/ 이전의 프록시 경로)';
 
@@ -2096,16 +1879,6 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String chats_stayed_in_local_spaces(Object unlinkedSessions) {
     return '채팅 $unlinkedSessions개가 로컬 스페이스에 유지되었으며 안전하게 재시도할 수 있습니다.';
-  }
-
-  @override
-  String model_recommended(Object provider) {
-    return '$provider • 추천: 작고 저렴함';
-  }
-
-  @override
-  String session_meta(Object count, Object model, Object time) {
-    return '메시지 $count개 • $model • $time';
   }
 
   @override
@@ -2310,9 +2083,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get action_restore => '복원';
 
   @override
-  String get action_delete => '삭제';
-
-  @override
   String get migrate => '마이그레이션';
 
   @override
@@ -2333,9 +2103,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get date_earlier => '이전';
-
-  @override
-  String get nav_home => '홈';
 
   @override
   String get nav_more => '더 보기';
@@ -2416,9 +2183,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get secret_value => '시크릿 값';
-
-  @override
-  String get attached_file => '첨부 파일';
 
   @override
   String get usage_title => 'Token usage';
@@ -2534,9 +2298,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get pinned_on_this_device => '이 기기에서 고정됨';
 
   @override
-  String get could_not_save_chat_pin => '이 기기에 채팅 고정을 저장할 수 없습니다';
-
-  @override
   String get live_turn_following => 'Running · auto-syncing';
 
   @override
@@ -2598,9 +2359,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get group_routing_auto => 'Automatic';
-
-  @override
-  String get group_room_settings => 'Room settings';
 
   @override
   String get group_info => 'Group info';
@@ -3021,11 +2779,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get user_todo_archived => 'Archived';
-
-  @override
-  String user_todo_remaining(int count) {
-    return '$count more';
-  }
 
   @override
   String get user_todo_status_open => 'Open';
