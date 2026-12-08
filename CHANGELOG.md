@@ -4,6 +4,30 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.6] - 2026-12-08
+
+### Build 3015
+
+- Android versionCode base is `3015` (arm64 effective `30152`); a patch
+  release on the fork-owned 3.3 line.
+
+### Chat
+
+- Background and async completion notices now match the desktop transcript:
+  `display_kind=process_complete` and `async_delegation_complete` rows use
+  `display_metadata.display_text` as a compact system-event headline, and
+  legacy batch `[IMPORTANT: … background process(es) …]` /
+  `background subagent delegations` notices fold into the same collapsible
+  card instead of a user bubble.
+- Skill-bundle and ordinary `[IMPORTANT: …]` text remains a normal message;
+  system-event rows are still excluded from paging heuristics and markdown
+  export.
+
+### Maintenance
+
+- Added regression coverage for typed and legacy completion notices.
+- 1954 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.5] - 2026-12-08
 
 ### Build 3014

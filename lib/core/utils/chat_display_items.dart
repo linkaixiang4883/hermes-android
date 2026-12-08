@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../models/gateway_activity.dart';
 import '../models/gateway_insight.dart';
 import '../models/message_attachment.dart';
@@ -78,9 +80,24 @@ List<dynamic> buildChatDisplayItems({
       if (toolQueue.isNotEmpty) currentGroup.add(toolQueue.removeAt(0));
       continue;
     }
-    if (role != 'user' && role != 'assistant') continue;
 
     final content = stripToolResultText(messageContentToText(msg['content']));
+    // A typed automation notice can arrive on a system row as well as a user
+    // row; resolve it before the role gate so it never becomes a raw bubble.
+    final systemEvent = SystemEvent.parse(
+      content: content,
+      identity: msg['id']?.toString() ?? 'message-${content.hashCode}',
+      displayKind: msg['display_kind']?.toString(),
+      displayMetadata: _displayMetadata(msg['display_metadata']),
+      allowRawLegacy: role == 'user',
+    );
+    if (systemEvent != null) {
+      flushToolGroup();
+      displayItems.add(systemEvent);
+      continue;
+    }
+    if (role != 'user' && role != 'assistant') continue;
+
     // A stored `/skill` or bundle turn carries the whole skill body. Project
     // it to the invocation the user typed before it reaches a bubble.
     final invocation = role == 'user' ? skillInvocationText(content) : null;
@@ -88,17 +105,7 @@ List<dynamic> buildChatDisplayItems({
         ? extractAttachmentContent(msg['content'])
         : null;
     final displayContent = invocation ?? extracted?.text ?? content;
-    final systemEvent = role == 'user'
-        ? SystemEvent.parse(
-            content: content,
-            identity: msg['id']?.toString() ?? 'message-${content.hashCode}',
-          )
-        : null;
-    if (systemEvent != null) {
-      flushToolGroup();
-      displayItems.add(systemEvent);
-      continue;
-    }
+
     final attachments = <MessageAttachmentRef>[
       ..._metadataAttachments(msg),
       ...?extracted?.attachments,
@@ -167,8 +174,14 @@ String? chatDisplayTextForRow(Map<String, dynamic> row) {
   final content =
       (row['_display_content'] as String?) ??
       stripToolResultText(messageContentToText(row['content']));
-  if (role == 'user' &&
-      SystemEvent.parse(content: content, identity: '') != null) {
+  final systemEvent = SystemEvent.parse(
+    content: content,
+    identity: '',
+    displayKind: row['display_kind']?.toString(),
+    displayMetadata: _displayMetadata(row['display_metadata']),
+    allowRawLegacy: role == 'user',
+  );
+  if (systemEvent != null) {
     // Injected scaffolding is not the user's prose; export it as a system
     // event card, not under the "You" heading.
     return null;
@@ -189,4 +202,18 @@ List<MessageAttachmentRef> _metadataAttachments(Map<String, dynamic> msg) {
   final raw = msg['_display_attachments'];
   if (raw is! List) return const [];
   return raw.whereType<MessageAttachmentRef>().toList(growable: false);
+}
+
+Map<String, dynamic>? _displayMetadata(Object? raw) {
+  if (raw is Map) return Map<String, dynamic>.from(raw);
+  if (raw is String && raw.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      // An older gateway may ship non-JSON metadata; the raw prefix still
+      // contains enough for the system-event fallback.
+    }
+  }
+  return null;
 }

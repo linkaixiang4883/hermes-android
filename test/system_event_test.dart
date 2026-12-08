@@ -73,6 +73,60 @@ void main() {
     );
   });
 
+  test('uses the typed process_complete display headline', () {
+    final event = SystemEvent.parse(
+      content:
+          '[IMPORTANT: 2 background process results arrived while this '
+          'session was busy. Treat them as one batch.]',
+      identity: '48',
+      displayKind: 'process_complete',
+      displayMetadata: {'display_text': '2 Background Processes Finished'},
+    );
+
+    expect(event, isNotNull);
+    expect(event!.kind, SystemEventKind.background);
+    expect(event.summary, '2 Background Processes Finished');
+    expect(event.failed, isFalse);
+  });
+
+  test('recognizes the legacy batch background-process prefix', () {
+    final event = SystemEvent.parse(
+      content:
+          '[IMPORTANT: 2 background process results arrived while this '
+          'session was busy. Treat them as one batch.]',
+      identity: '49',
+    );
+
+    expect(event, isNotNull);
+    expect(event!.kind, SystemEventKind.background);
+    expect(event.summary, contains('2 background process results'));
+  });
+
+  test('recognizes a legacy background-subagent batch', () {
+    final event = SystemEvent.parse(
+      content:
+          '[IMPORTANT: 2 background subagent delegations completed for this '
+          'session. Treat these results as one batch.]',
+      identity: '51',
+    );
+
+    expect(event, isNotNull);
+    expect(event!.kind, SystemEventKind.background);
+    expect(event.summary, contains('background subagent delegations'));
+  });
+
+  test('does not hide skill-bundle notices as process events', () {
+    expect(
+      SystemEvent.parse(
+        content:
+            '[IMPORTANT: The user has invoked the "docs-workflow" skill '
+            'bundle, loading 2 skills together.]',
+        identity: '50',
+      ),
+      isNull,
+    );
+  });
+
   test('parses asynchronous completion prefixes', () {
     final event = SystemEvent.parse(
       content: '[ASYNC DELEGATION COMPLETE] child result',

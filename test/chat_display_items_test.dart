@@ -57,6 +57,30 @@ void main() {
       expect(event.identity, '7');
     });
 
+    test('projects typed process_complete rows as system events', () {
+      final items = buildChatDisplayItems(
+        messages: [
+          {
+            'id': 11,
+            'role': 'user',
+            'display_kind': 'process_complete',
+            'display_metadata': {
+              'display_text': '2 Background Processes Finished',
+            },
+            'content':
+                '[IMPORTANT: 2 background process results arrived while this '
+                'session was busy. Treat them as one batch.]',
+          },
+          {'role': 'assistant', 'content': 'ack'},
+        ],
+      );
+
+      expect(items.first, isA<SystemEvent>());
+      final event = items.first as SystemEvent;
+      expect(event.kind, SystemEventKind.background);
+      expect(event.summary, '2 Background Processes Finished');
+    });
+
     test('keeps ordinary messages even when they start with a bracket', () {
       final items = buildChatDisplayItems(
         messages: [

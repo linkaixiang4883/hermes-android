@@ -1,4 +1,4 @@
-# Hermes Android — v3.3.5 (community fork)
+# Hermes Android — v3.3.6 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
@@ -39,7 +39,7 @@ adds:
   **3.3.3** adds a **Load more** control for older transcript pages.
   **3.3.4** adds Webapp/session-authority transport, system-event cards, and
   session renaming, and removes the retired pre-V3 screens. **3.3.5** hardens
-  session resume/replay and chat-list refresh under reconnects.
+  session resume/replay and chat-list refresh under reconnects. **3.3.6** folds typed background/async completion notices into compact system cards instead of user bubbles.
 - Independent Android `versionCode` releases with a fork-owned `versionName`
   after the upstream-aligned `3.2.8`. Upstream is ported feature by feature;
   this fork does not merge the upstream tree wholesale.
@@ -61,7 +61,7 @@ upstream remains the canonical project for new features.
 
 ## Current release
 
-- Version: **3.3.5** (build 3014), a patch release on the fork-owned 3.3 line;
+- Version: **3.3.6** (build 3015), a patch release on the fork-owned 3.3 line;
   upstream snapshot remains `v3.2.8` (`aec3041`).
 - Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
 - Recommended APK for modern phones: ARM64 build from the local release
@@ -71,7 +71,7 @@ upstream remains the canonical project for new features.
   signed with upstream's production release key. Verify the certificate before
   installing if that distinction matters to you.
 - **Switching from upstream:** upstream `v3.2.8` packages use base `3036`
-  (arm64 `30362`), which is higher than this fork's `3014`/`30142` and is
+  (arm64 `30362`), which is higher than this fork's `3015`/`30152` and is
   signed with a different key. Uninstall the upstream build before installing
   a fork APK; an in-place downgrade is rejected by Android.
 - Upstream's own releases remain available from the
@@ -464,7 +464,7 @@ packages under `release-apks/`, not GitHub Releases.
 For most Android phones, install the ARM64 APK:
 
 ```bash
-adb install release-apks/hermes-android-3.3.5-3014-arm64-v8a.apk
+adb install release-apks/hermes-android-3.3.6-3015-arm64-v8a.apk
 ```
 
 If sideloading directly on Android, enable **Install unknown apps** for your browser or file manager, then open the downloaded APK.
@@ -789,7 +789,7 @@ cp build/app/outputs/flutter-apk/app-*-release.apk release-apks/
 block in `android/app/build.gradle.kts` derives per-ABI codes as
 `base * 10 + ABI code` (armeabi-v7a = 1, arm64-v8a = 2, x86_64 = 3), so the
 codes stay ordered armeabi-v7a < arm64-v8a < x86_64 as fdroiddata requires.
-For v3.3.5, base `3014` therefore produces codes `30141`/`30142`/`30143`.
+For v3.3.6, base `3015` therefore produces codes `30151`/`30152`/`30153`.
 CI reads the completed arm64 APK with `aapt` and fails if that relationship
 drifts. Release-floor checks continue to apply to the base value and must not
 be weakened to rely on the ABI code.
@@ -810,9 +810,9 @@ flow:
 ```bash
 apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android \
   --key-pass pass:android --ks-key-alias androiddebugkey \
-  --out release-apks/hermes-android-3.3.5-3014-arm64-v8a.apk \
+  --out release-apks/hermes-android-3.3.6-3015-arm64-v8a.apk \
   build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-apksigner verify --print-certs release-apks/hermes-android-3.3.5-3014-arm64-v8a.apk
+apksigner verify --print-certs release-apks/hermes-android-3.3.6-3015-arm64-v8a.apk
 ```
 
 ## Release checklist
