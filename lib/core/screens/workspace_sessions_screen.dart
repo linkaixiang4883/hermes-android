@@ -406,6 +406,7 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
   bool _changeRefreshPending = false;
   bool _fullReloadPending = false;
   bool _visible = true;
+  bool _wasBackgrounded = false;
 
   /// Coalesces refresh ticks with manual pulls: a slow load must never
   /// overlap the next tick (an older completion would win the setState).
@@ -414,7 +415,10 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
   static const int _pageSize = 100;
   final ScrollController _scroll = ScrollController();
   bool _loadingMore = false;
+  bool _loadMorePending = false;
   bool _canLoadMore = true;
+  bool _hasTailRows = false;
+  Set<String> _lastHeadIds = const {};
   int _nextOffset = _pageSize;
 
   /// Bumped by every full/head refresh. A load-more that started before a
@@ -478,6 +482,8 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
       if (_loadInFlight) {
         _fullReloadPending = true;
       } else {
+        _fullReloadPending = false;
+        _changeRefreshPending = false;
         unawaited(_load());
       }
     } else {
@@ -493,6 +499,24 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _wasBackgrounded = true;
+    }
+    if (state == AppLifecycleState.resumed && _wasBackgrounded) {
+      _wasBackgrounded = false;
+      // Consume an already-queued full reload first; leave it queued when a
+      // load is in flight so _load's finally can run it after that response.
+      final hadFullReloadPending = _fullReloadPending;
+      _syncRefreshTimer();
+      if (hadFullReloadPending) return;
+      if (_loadInFlight) {
+        _fullReloadPending = true;
+      } else {
+        _onReloadSignal();
+      }
+      return;
+    }
     _syncRefreshTimer();
   }
 
@@ -516,12 +540,18 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
     _refreshTimer = null;
     if (becameVisible) {
       if (_fullReloadPending) {
-        _fullReloadPending = false;
-        _changeRefreshPending = false;
-        unawaited(_load());
+        if (!_loadInFlight) {
+          _fullReloadPending = false;
+          _changeRefreshPending = false;
+          unawaited(_load());
+        }
+        // If a load is already in flight, leave the pending flag for its
+        // finally block; consuming it here would silently drop the reload.
       } else if (_changeRefreshPending) {
-        _changeRefreshPending = false;
-        unawaited(_load(headOnly: true));
+        if (!_loadInFlight) {
+          _changeRefreshPending = false;
+          unawaited(_load(headOnly: true));
+        }
       } else {
         unawaited(_refreshPins());
       }
@@ -598,12 +628,19 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
     if (loadMore == null || data == null || _loadingMore || !_canLoadMore) {
       return;
     }
+    if (_loadInFlight) {
+      // A scroll that lands during a head/full read is not a decision to stop
+      // paging: remember it and retry once the current accumulator settles.
+      _loadMorePending = true;
+      return;
+    }
     setState(() => _loadingMore = true);
     try {
       final generation = _generation;
-      final page = await loadMore(_nextOffset);
+      final offset = _nextOffset;
+      final page = await loadMore(offset);
       if (!mounted) return;
-      if (generation != _generation) {
+      if (generation != _generation || offset != _nextOffset) {
         // A refresh replaced the accumulator while this page was in flight.
         setState(() => _loadingMore = false);
         return;
@@ -618,15 +655,32 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
         _data = latest.copyWith(sessions: [...latest.sessions, ...incoming]);
         _loadingMore = false;
         _canLoadMore = page.length >= _pageSize;
-        _nextOffset += _pageSize;
+        // Latch: once any page advanced the offset, a later empty page (a
+        // total that is an exact multiple of the page size, or a page of
+        // duplicate pinned rows) must not erase the tail state.
+        _hasTailRows = _hasTailRows || page.isNotEmpty;
+        if (page.isNotEmpty) _nextOffset += _pageSize;
       });
     } catch (_) {
       if (mounted) setState(() => _loadingMore = false);
     }
   }
 
-  Future<void> _load({bool headOnly = false}) async {
-    if (_loadInFlight) return;
+  Future<void> _refreshFromUser() => _load(queueIfBusy: true);
+
+  Future<void> _load({bool headOnly = false, bool queueIfBusy = false}) async {
+    if (_loadInFlight) {
+      if (queueIfBusy) {
+        // Pull-to-refresh and the error-page retry are explicit user actions:
+        // queue a stronger load instead of silently dropping the gesture.
+        if (headOnly) {
+          _changeRefreshPending = true;
+        } else {
+          _fullReloadPending = true;
+        }
+      }
+      return;
+    }
     _loadInFlight = true;
     _generation++;
     final generation = _generation;
@@ -640,12 +694,31 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
         // snapshot above was taken, and overwriting it would drop those rows.
         final latest = _data ?? current;
         final headIds = {for (final session in head) session.id};
+        // While the visible list is still the first page, its membership is
+        // authoritative: rows that vanished from head were archived/deleted,
+        // not an older page to preserve. Unlisted local pins are the one row
+        // class the head endpoint cannot return, so keep those. Once loadMore
+        // has advanced the offset, preserve the loaded tail.
+        final previousHeadIds = _lastHeadIds;
+        // A *short* head is authoritative for everything it used to contain:
+        // an absent row was archived/deleted. A full head is not: an old row
+        // can simply have been pushed past rank 100, so keep it as tail rather
+        // than losing it until the next full reload.
+        final headIsFull = head.length >= _pageSize;
         final merged = [
           ...head,
           for (final session in latest.sessions)
-            if (!headIds.contains(session.id)) session,
+            if (!headIds.contains(session.id) &&
+                (!previousHeadIds.contains(session.id) || headIsFull) &&
+                (_hasTailRows ||
+                    localPinIdForSession(session, _pinnedIds) != null))
+              session,
         ];
-        setState(() => _data = latest.copyWith(sessions: merged));
+        setState(() {
+          _data = latest.copyWith(sessions: merged);
+          _lastHeadIds = headIds;
+          _error = null;
+        });
         return;
       }
       final data = await widget.load();
@@ -657,6 +730,10 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
           _data = data;
           _nextOffset = _pageSize;
           _canLoadMore = true;
+          _hasTailRows = false;
+          _lastHeadIds = {
+            for (final session in data.sessions.take(_pageSize)) session.id,
+          };
           _pinnedIds = pins;
           _error = null;
         });
@@ -674,6 +751,10 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
       } else if (mounted && _changeRefreshPending && _computeVisible()) {
         _changeRefreshPending = false;
         unawaited(_load(headOnly: true));
+      }
+      if (mounted && _loadMorePending) {
+        _loadMorePending = false;
+        if (_canLoadMore) unawaited(_loadMore());
       }
     }
   }
@@ -869,7 +950,7 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
               : ErrorState(
                   title: context.l10n.could_not_load_conversations,
                   message: context.l10n.check_the_connection_and_try_again,
-                  onRetry: _load,
+                  onRetry: _refreshFromUser,
                 )
         : _buildLoaded(data);
     if (widget.embedded) {
@@ -923,8 +1004,7 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
 
     final ordered = orderChatPins(sessions, _pinnedIds);
     bool isPinned(Session session) =>
-        session.pinned ||
-        localPinIdForSession(session, _pinnedIds) != null;
+        session.pinned || localPinIdForSession(session, _pinnedIds) != null;
     final pinnedSessions = ordered.where(isPinned).toList();
     final unpinnedSessions = ordered
         .where((session) => !isPinned(session))
@@ -939,7 +1019,7 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
           ];
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _refreshFromUser,
       child: ListView(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -1272,8 +1352,8 @@ class _WorkspaceSessionsScreenState extends State<WorkspaceSessionsScreen>
             context.l10n.archived_conversations_appear_here,
           WorkspaceChatsFilter.recent =>
             context.l10n.nothing_changed_in_the_last_seven_days,
-          WorkspaceChatsFilter.all || WorkspaceChatsFilter.unassigned =>
-            context.l10n.no_cron_runs_match,
+          WorkspaceChatsFilter.all ||
+          WorkspaceChatsFilter.unassigned => context.l10n.no_cron_runs_match,
         };
       }
       return switch (_filter) {

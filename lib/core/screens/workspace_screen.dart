@@ -73,6 +73,18 @@ import 'workspace_sessions_screen.dart';
 
 import 'package:hermes_android/core/l10n/l10n.dart';
 
+/// Whether a connection-state transition should invalidate the session list.
+///
+/// The first `connected` after mounting is already covered by the initial
+/// load; only a reconnect after an actual drop needs a full reload.
+@visibleForTesting
+bool shouldReloadSessionsForConnection({
+  required DesktopConnectionState previous,
+  required DesktopConnectionState next,
+}) =>
+    previous != DesktopConnectionState.connected &&
+    next == DesktopConnectionState.connected;
+
 /// Loads the session rows used by the Workspace Chats pane.
 ///
 /// Kept beside [WorkspaceScreen] after the retired Home pane was removed; the
@@ -290,6 +302,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   ObservedTurnStore? _observedTurns;
   final _sessionsChangedTick = ValueNotifier<int>(0);
   final _sessionsReloadTick = ValueNotifier<int>(0);
+  bool _sessionsWereDisconnected = false;
+  bool _sessionsSeenConnected = false;
   final _projectsChangedTick = ValueNotifier<int>(0);
   ValueNotifier<List<PendingPrompt>>? _promptBadgeSource;
   VoidCallback? _promptBadgeListener;
@@ -326,6 +340,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   /// Best-effort Project labels learned from the latest projects.tree read,
   /// used to carry context into chats opened from the global Chats browser.
   Map<String, String> _chatProjectLabels = const {};
+
+  /// Incremented for every workspace list read. A late projects/overview reply
+  /// from an older read must not replace labels/titles a newer read produced.
+  int _sessionsDataGeneration = 0;
 
   /// Read lazily so a connection that never opens Home never touches secure
   /// storage, and so tests that inject a loader never construct one at all.
@@ -657,6 +675,34 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     _attachGatewayNotifications();
   }
 
+  void _onGatewayConnectionForSessions(DesktopConnectionState state) {
+    if (!mounted) return;
+    // The client is often still connecting when the listener is attached.
+    // Treat its first connected transition as the initial bind, not a
+    // reconnect: the Chats pane's mount load already covers that moment.
+    if (!_sessionsSeenConnected) {
+      if (state == DesktopConnectionState.connected) {
+        _sessionsSeenConnected = true;
+        _sessionsWereDisconnected = false;
+      } else {
+        _sessionWatcher?.resetAttachments();
+      }
+      return;
+    }
+    final previous = _sessionsWereDisconnected
+        ? DesktopConnectionState.disconnected
+        : DesktopConnectionState.connected;
+    if (shouldReloadSessionsForConnection(previous: previous, next: state)) {
+      _sessionsReloadTick.value++;
+    }
+    if (state == DesktopConnectionState.connected) {
+      _sessionsWereDisconnected = false;
+      return;
+    }
+    _sessionsWereDisconnected = true;
+    _sessionWatcher?.resetAttachments();
+  }
+
   /// App-level notification wiring: watcher (attach running sessions), prompt
   /// notifier (approvals/input for any session), completion notifier.
   ///
@@ -671,18 +717,17 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (!usesDashboardRest(widget.connection)) return;
     final client = registry.clientFor(widget.connection);
     _notificationsAttached = true;
+    _sessionsSeenConnected =
+        client.connectionState == DesktopConnectionState.connected;
     final l10n = context.l10n;
     final watcher = LiveSessionWatcher(client: client);
     _sessionWatcher = watcher;
     // A fresh socket has no session attachments. Clear the watcher's cache on
     // every drop so its next tick re-activates running sessions; otherwise
     // approvals/clarify for an unwatched chat stay silent after reconnect.
-    _sessionWatcherConnectionToken = client.addConnectionListener((state) {
-      if (!mounted) return;
-      if (state != DesktopConnectionState.connected) {
-        watcher.resetAttachments();
-      }
-    });
+    _sessionWatcherConnectionToken = client.addConnectionListener(
+      _onGatewayConnectionForSessions,
+    );
     watcher.start();
     _promptNotifier = PromptNotifier(
       notifications: TurnNotificationService.shared,
@@ -1047,7 +1092,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           onSetArchived: usesDashboardRest(widget.connection)
               ? _setSessionArchived
               : null,
-          onRename: usesDashboardRest(widget.connection) ? _renameSession : null,
+          onRename: usesDashboardRest(widget.connection)
+              ? _renameSession
+              : null,
           refreshInterval: widget.sessionsRefreshInterval,
           refreshSignal: _sessionsChangedTick,
           reloadSignal: _sessionsReloadTick,
@@ -1488,12 +1535,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   Future<WorkspaceSessionsData> _loadWorkspaceSessionsData() async {
+    final loadGeneration = ++_sessionsDataGeneration;
     // Chats is now the default surface: keep the Activity badge honest even
     // when Activity itself has never been opened.
     unawaited(_refreshActivityBadge());
     unawaited(_refreshTurnSignals());
     final sessions = await _loadSessions();
-    _cacheSessionTitles(sessions);
+    if (loadGeneration == _sessionsDataGeneration) {
+      _cacheSessionTitles(sessions);
+    }
     unawaited(_refreshQuickChats(sessions));
 
     Set<String> claimed = const {};
@@ -1570,7 +1620,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       }
     }
 
-    _chatProjectLabels = Map.unmodifiable(projectLabels);
+    if (loadGeneration == _sessionsDataGeneration && projectsKnown) {
+      _chatProjectLabels = Map.unmodifiable(projectLabels);
+    }
     Map<String, LiveWorkCounts> liveWork = const {};
     try {
       liveWork = await _loadLiveWorkRoster(
@@ -1717,6 +1769,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (reason != null) {
       throw StateError(reason);
     }
+    _sessionsDataGeneration++;
     _chatProjectLabels = Map.unmodifiable({
       ..._chatProjectLabels,
       session.id: project.name,
@@ -1770,6 +1823,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         };
       });
     }
+    _sessionsDataGeneration++;
     _chatProjectLabels = Map.unmodifiable({
       ..._chatProjectLabels,
       session.id: project.name,

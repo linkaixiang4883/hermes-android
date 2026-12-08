@@ -11,7 +11,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/services/connection_manager.dart';
 import 'package:hermes_android/core/services/desktop_gateway_client.dart';
-import 'package:hermes_android/core/services/gateway_wire_profile.dart';
 import 'package:hermes_android/core/services/ws_client.dart';
 
 void _safeAdd(WebSocket socket, Object? frame) {
@@ -31,6 +30,7 @@ class _AuthorityFakeGateway {
   final HttpServer _server;
   bool authority;
   bool resumeKnown = true;
+  Duration? readyDelay;
   String resumeRuntime = 'rt-1';
   String resumeStored = 'stored-1';
   int resumeRevision = 7;
@@ -56,6 +56,12 @@ class _AuthorityFakeGateway {
   String get baseUrl => 'http://127.0.0.1:${_server.port}';
 
   Future<void> close() => _server.close(force: true);
+
+  Future<void> dropSocket() async {
+    final socket = _socket;
+    _socket = null;
+    await socket?.close(WebSocketStatus.goingAway, 'test drop');
+  }
 
   void pushEvent(String type, Map<String, dynamic> payload) {
     final socket = _socket;
@@ -94,6 +100,9 @@ class _AuthorityFakeGateway {
         final socket = await WebSocketTransformer.upgrade(request);
         _socket = socket;
         socketOpens++;
+        if (readyDelay != null) {
+          await Future<void>.delayed(readyDelay!);
+        }
         _safeAdd(
           socket,
           jsonEncode({
@@ -138,6 +147,7 @@ class _AuthorityFakeGateway {
           reply({
             'session_id': resumeRuntime,
             'stored_session_id': resumeStored,
+            'replay_epoch': 'session-epoch-1',
             'revision': resumeRevision,
             'execution_generation': resumeGeneration,
             if (resumePrompts.isNotEmpty) 'prompts': resumePrompts,
@@ -555,6 +565,139 @@ void main() {
       expect(gateway.socketOpens, 0);
     },
   );
+
+  test(
+    'a reconnect rebind does not create a session whose stored row is gone',
+    () async {
+      final gateway = _AuthorityFakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      );
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
+
+      await client.ensureSession('mob-rebind');
+      expect(gateway.creates, isEmpty);
+      final storedBefore = client.storedSessionKeyFor('mob-rebind');
+
+      gateway.resumeKnown = false;
+      await gateway.dropSocket();
+      await _waitFor(() => gateway.resumes.length >= 2, tries: 800);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(gateway.creates, isEmpty);
+      expect(client.storedSessionKeyFor('mob-rebind'), storedBefore);
+    },
+  );
+
+  test('runtime id prefers the stored-key mobile alias', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    // A new chat is first bound under its local draft id; the create answer
+    // gives it a stored key, and the list/watcher later binds that same
+    // runtime under the stored key.
+    gateway.resumeKnown = false;
+    await client.ensureSession('draft-1');
+    gateway
+      ..resumeKnown = true
+      ..resumeRuntime = 'rt-created'
+      ..resumeStored = 'stored-created';
+    await client.ensureSession('stored-created');
+
+    expect(client.gatewaySessionIdFor('draft-1'), 'rt-created');
+    expect(client.gatewaySessionIdFor('stored-created'), 'rt-created');
+    expect(client.mobileSessionIdForGateway('rt-created'), 'stored-created');
+  });
+
+  test(
+    'session.info advances the local revision fence monotonically',
+    () async {
+      final gateway = _AuthorityFakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      );
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
+
+      await client.ensureSession('mob-info');
+      gateway.pushEvent('session.info', {
+        'session_id': 'rt-1',
+        'revision': 42,
+        'execution_generation': 9,
+      });
+      await _waitFor(() => client.sessionRevisionFor('mob-info') == 42);
+
+      gateway.pushEvent('session.info', {
+        'session_id': 'rt-1',
+        'revision': 40,
+        'execution_generation': 8,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(client.sessionRevisionFor('mob-info'), 42);
+
+      await client.renameSession(sessionId: 'mob-info', title: 'new title');
+      expect(gateway.mutates.single['expected_revision'], 42);
+      expect(
+        gateway.mutates.single.containsKey('expected_generation'),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'a slow gateway.ready still resumes with authority parameters',
+    () async {
+      final gateway = _AuthorityFakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      )..readyDelay = const Duration(milliseconds: 400);
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
+
+      await client.ensureSession('mob-slow-ready');
+      expect(gateway.resumes, hasLength(1));
+      expect(gateway.resumes.single.containsKey('inline_images'), isFalse);
+    },
+  );
+
+  test('authority activate propagates a resume failure', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    )..resumeKnown = false;
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    await expectLater(
+      client.activateSession('mob-failed-activate'),
+      throwsA(isA<JsonRpcError>()),
+    );
+  });
 
   test(
     'authority attachment probe keeps the legacy staging contract',

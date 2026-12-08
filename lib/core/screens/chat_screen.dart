@@ -1817,7 +1817,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final prompt = pending.prompt;
       final event = pending.event;
       if (!interactive.contains(event.type)) continue;
-      if (prompt.mobileSessionId != widget.session.id) {
+      if (!_isMySession(prompt.mobileSessionId)) {
         gateway.adoptServerRequest(prompt.id, widget.session.id);
       }
       if (event.type == 'approval.request') {
@@ -1897,7 +1897,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     String mobileSessionId,
     LiveTurnProjection? projection,
   ) {
-    if (!mounted || mobileSessionId != widget.session.id) return;
+    if (!mounted || !_isMySession(mobileSessionId)) return;
     if (projection == null || !projection.isLive) {
       // The turn settled (or vanished) while this client was only observing:
       // hand the transcript back to the stored rows.
@@ -1942,7 +1942,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Only this chat's own report is acted on: the shared connection carries
   /// every session, and another chat's hole is another chat's refetch.
   void _onDesktopReplayTruncated(String mobileSessionId) {
-    if (!mounted || mobileSessionId != widget.session.id) return;
+    if (!mounted || !_isMySession(mobileSessionId)) return;
     unawaited(_fetchMessages());
   }
 
@@ -4769,8 +4769,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return false;
   }
 
+  /// The shared client may route this chat by its draft id or its stored
+  /// key (a running session attached by the watcher is bound under the stored
+  /// key). Both identify this screen; accept either.
+  bool _isMySession(String? mobileSessionId) =>
+      mobileSessionId == widget.session.id ||
+      (_storedSessionId != null && mobileSessionId == _storedSessionId) ||
+      mobileSessionId == _storedSessionKey;
+
   void _handleDesktopAsyncEvent(String mobileSessionId, StreamEvent event) {
-    if (!mounted || mobileSessionId != widget.session.id) return;
+    if (!mounted || !_isMySession(mobileSessionId)) return;
     _liveWorkStore?.noteGatewayEvent(event.type, event.data);
     if (event.type == 'status.update' && _handleCompressionStatusEvent(event)) {
       return;

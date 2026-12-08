@@ -8,7 +8,7 @@ responses are synthetic.
 
 ```bash
 python -m pip install -r requirements.txt
-python fake_gateway.py --host 127.0.0.1 --port 18642 --api-key test-key
+python fake_gateway.py --host 127.0.0.1 --port 18642 --api-key local-test-key
 ```
 
 In another terminal:

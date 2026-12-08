@@ -40,6 +40,8 @@ void _safeAdd(WebSocket socket, Object? frame) {
 
 const _fixtureKey = 'fixture-key';
 const _sessionId = 'runtime-1';
+const _processEpoch = 'proc-1';
+const _sessionEpoch = 'sess-1';
 
 void main() {
   test('drops a duplicate seq frame and keeps the stream monotonic', () async {
@@ -137,7 +139,7 @@ void main() {
     await _waitFor(() => received.length == 3);
 
     gateway.sinceResult = (sessionId, lastSeen) async => <String, dynamic>{
-      'epoch': gateway.epoch,
+      'epoch': gateway.processEpoch,
       'events': <Object>[
         _event(type: 'message.delta', seq: 4, text: 'replay-4'),
         _event(type: 'message.delta', seq: 5, text: 'replay-5'),
@@ -157,6 +159,7 @@ void main() {
     expect(sinceRequest['params'], <String, dynamic>{
       'session_id': _sessionId,
       'last_seen': 3,
+      'replay_epoch': _sessionEpoch,
     });
     expect(
       gateway.requests.where(
@@ -197,7 +200,7 @@ void main() {
       gateway.sinceResult = (sessionId, lastSeen) async {
         await release.future;
         return <String, dynamic>{
-          'epoch': gateway.epoch,
+          'epoch': gateway.processEpoch,
           'events': <Object>[
             _event(type: 'message.delta', seq: 5, text: 'replay-5'),
             _event(type: 'message.delta', seq: 6, text: 'replay-6'),
@@ -252,14 +255,19 @@ void main() {
       await client.connect().timeout(const Duration(seconds: 10));
       for (final seq in <int>[1, 2, 3]) {
         await gateway.sendEvent(
-          _event(type: 'message.delta', seq: seq, text: 'live-$seq'),
+          _event(
+            type: 'message.delta',
+            seq: seq,
+            text: 'live-$seq',
+            replayEpoch: '',
+          ),
         );
       }
       await _waitFor(() => received.length == 3);
 
       // The backend restarted: its in-process seq counters start over under a
       // new epoch, so the held watermarks describe a numbering that is gone.
-      gateway.epoch = 'e2';
+      gateway.processEpoch = 'e2';
 
       await gateway.dropSocket();
       await _waitFor(() => !client.isConnected);
@@ -280,10 +288,10 @@ void main() {
       // Proof the watermark was cleared: the restarted backend's low seqs are
       // delivered again instead of being swallowed as duplicates.
       await gateway.sendEvent(
-        _event(type: 'message.delta', seq: 1, text: 'after-1'),
+        _event(type: 'message.delta', seq: 1, text: 'after-1', replayEpoch: ''),
       );
       await gateway.sendEvent(
-        _event(type: 'message.delta', seq: 2, text: 'after-2'),
+        _event(type: 'message.delta', seq: 2, text: 'after-2', replayEpoch: ''),
       );
       await _waitFor(() => received.length >= 5);
       expect(received.map((event) => event.seq), <int>[1, 2, 3, 1, 2]);
@@ -296,6 +304,204 @@ void main() {
       ]);
     },
   );
+
+  test('session.replay_gap reports a hole and clears that session', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final holes = <String>[];
+    client.onReplayTruncated = holes.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    await gateway.sendEvent(<String, dynamic>{
+      'type': 'session.replay_gap',
+      'session_id': _sessionId,
+      'payload': <String, dynamic>{'replay_epoch': 'sess-2', 'latest_seq': 9},
+    });
+    await _waitFor(() => holes.isNotEmpty);
+
+    expect(holes, <String>[_sessionId]);
+  });
+
+  test('a live gap aborts the in-flight replay window', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final received = <StreamEvent>[];
+    client.onStreamEvent = received.add;
+    final holes = <String>[];
+    client.onReplayTruncated = holes.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    await gateway.sendEvent(
+      _event(type: 'message.delta', seq: 1, text: 'live-1'),
+    );
+    await _waitFor(() => received.length == 1);
+
+    final release = Completer<void>();
+    gateway.sinceResult = (sessionId, lastSeen) async {
+      await release.future;
+      return <String, dynamic>{
+        'epoch': gateway.processEpoch,
+        'replay_epoch': _sessionEpoch,
+        'events': <Object>[
+          _event(type: 'message.delta', seq: 2, text: 'stale-replay-2'),
+        ],
+        'latest_seq': 2,
+        'truncated': false,
+      };
+    };
+
+    await gateway.dropSocket();
+    await _waitFor(() => !client.isConnected);
+    await client.connect().timeout(const Duration(seconds: 20));
+    await _waitFor(
+      () => gateway.requests.any(
+        (request) => request['method'] == 'session.events.since',
+      ),
+    );
+
+    await gateway.sendEvent(<String, dynamic>{
+      'type': 'session.replay_gap',
+      'session_id': _sessionId,
+      'payload': <String, dynamic>{
+        'replay_epoch': _sessionEpoch,
+        'latest_seq': 2,
+      },
+    });
+    await _waitFor(() => holes.length == 1);
+    release.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(
+      received.map((event) => event.data['text']),
+      isNot(contains('stale-replay-2')),
+    );
+
+    // The gap invalidates the replay answer, not the live stream: a frame
+    // arriving after the gap must dispatch immediately instead of being
+    // parked behind a barrier the aborted round will never flush.
+    await gateway.sendEvent(
+      _event(type: 'message.delta', seq: 3, text: 'after-gap-live'),
+    );
+    await _waitFor(
+      () => received.any((event) => event.data['text'] == 'after-gap-live'),
+    );
+  });
+
+  test('two live replay gaps on one socket both report', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final holes = <String>[];
+    client.onReplayTruncated = holes.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    for (var seq = 1; seq <= 2; seq++) {
+      await gateway.sendEvent(<String, dynamic>{
+        'type': 'session.replay_gap',
+        'session_id': _sessionId,
+        'payload': <String, dynamic>{
+          'replay_epoch': _sessionEpoch,
+          'latest_seq': seq,
+        },
+      });
+      await _waitFor(() => holes.length == seq);
+    }
+
+    expect(holes, <String>[_sessionId, _sessionId]);
+  });
+
+  test('a live replay gap does not suppress the next round hole', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final received = <StreamEvent>[];
+    client.onStreamEvent = received.add;
+    final holes = <String>[];
+    client.onReplayTruncated = holes.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    await gateway.sendEvent(
+      _event(type: 'message.delta', seq: 1, text: 'live-1'),
+    );
+    await _waitFor(() => received.length == 1);
+
+    // A live gap reports its own hole and clears this session's cursor. It is
+    // not a replay round, so it must not leave a marker that swallows the
+    // next round's truncated/snapshot hole.
+    await gateway.sendEvent(<String, dynamic>{
+      'type': 'session.replay_gap',
+      'session_id': _sessionId,
+      'payload': <String, dynamic>{
+        'replay_epoch': _sessionEpoch,
+        'latest_seq': 9,
+      },
+    });
+    await _waitFor(() => holes.length == 1);
+    await gateway.sendEvent(
+      _event(type: 'message.delta', seq: 2, text: 'after-gap'),
+    );
+    await _waitFor(() => received.length == 2);
+
+    gateway.sinceResult = (sessionId, lastSeen) async => <String, dynamic>{
+      'epoch': gateway.processEpoch,
+      'replay_epoch': _sessionEpoch,
+      'events': const <Object>[],
+      'latest_seq': 9,
+      'truncated': true,
+    };
+
+    await gateway.dropSocket();
+    await _waitFor(() => !client.isConnected);
+    await client.connect().timeout(const Duration(seconds: 20));
+    await _waitFor(() => holes.length == 2);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    expect(holes, <String>[_sessionId, _sessionId]);
+  });
+
+  test('a process epoch change keeps canonical session cursors', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final received = <StreamEvent>[];
+    client.onStreamEvent = received.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    for (final seq in <int>[1, 2, 3]) {
+      await gateway.sendEvent(
+        _event(type: 'message.delta', seq: seq, text: 'live-$seq'),
+      );
+    }
+    await _waitFor(() => received.length == 3);
+
+    // A gateway process restart changes the process epoch, but canonical
+    // SessionEvents keep their own epoch. The canonical cursor must survive.
+    gateway.processEpoch = 'proc-2';
+    await gateway.dropSocket();
+    await _waitFor(() => !client.isConnected);
+    await client.connect().timeout(const Duration(seconds: 20));
+    await _waitFor(
+      () => gateway.requests.any(
+        (request) => request['method'] == 'session.events.since',
+      ),
+      timeout: const Duration(seconds: 20),
+    );
+
+    final sinceRequest = gateway.requests.singleWhere(
+      (request) => request['method'] == 'session.events.since',
+    );
+    expect(sinceRequest['params'], <String, dynamic>{
+      'session_id': _sessionId,
+      'last_seen': 3,
+      'replay_epoch': _sessionEpoch,
+    });
+  });
 
   test('skips a truncated replay window and reports it', () async {
     final gateway = await _ReplayFakeGateway.start();
@@ -318,7 +524,7 @@ void main() {
     // The ring evicted the gap: a tail-only replay would paint a hole
     // (missing prefix / tool state / terminal event), so none of it paints.
     gateway.sinceResult = (sessionId, lastSeen) async => <String, dynamic>{
-      'epoch': gateway.epoch,
+      'epoch': gateway.processEpoch,
       'events': <Object>[
         _event(type: 'message.delta', seq: 5, text: 'hole-5'),
         _event(type: 'message.delta', seq: 6, text: 'hole-6'),
@@ -352,16 +558,16 @@ void main() {
   });
 
   test(
-    'reports a hole when the parked-frame buffer overflows',
+    'snapshot_required drops only this session cursor and reports a hole',
     () async {
       final gateway = await _ReplayFakeGateway.start();
       addTearDown(gateway.stop);
       final client = _clientFor(gateway);
       addTearDown(client.close);
       final received = <StreamEvent>[];
+      final holes = <String>[];
       client.onStreamEvent = received.add;
-      final truncated = <String>[];
-      client.onReplayTruncated = truncated.add;
+      client.onReplayTruncated = holes.add;
 
       await client.connect().timeout(const Duration(seconds: 10));
       for (final seq in <int>[1, 2, 3]) {
@@ -371,135 +577,224 @@ void main() {
       }
       await _waitFor(() => received.length == 3);
 
-      // Hold the replay answer open, then flood the session with more frames
-      // than the parked-frame bound: the oldest parked frames fall out of the
-      // hold, so flushing the rest jumps their seqs. That hole is exactly as
-      // unrecoverable as a truncated window and must be reported the same way.
-      final release = Completer<void>();
-      gateway.sinceResult = (sessionId, lastSeen) async {
-        await release.future;
-        return <String, dynamic>{
-          'epoch': gateway.epoch,
-          'events': const <Object>[],
-          'latest_seq': 0,
-          'truncated': false,
-        };
+      gateway.sinceResult = (sessionId, lastSeen) async => <String, dynamic>{
+        'epoch': gateway.processEpoch,
+        'replay_epoch': gateway.sessionEpoch,
+        'events': const <Object>[],
+        'latest_seq': 9,
+        'truncated': true,
+        'snapshot_required': true,
       };
 
       await gateway.dropSocket();
       await _waitFor(() => !client.isConnected);
       await client.connect().timeout(const Duration(seconds: 20));
-      await _waitFor(
-        () => gateway.requests.any(
-          (request) => request['method'] == 'session.events.since',
-        ),
-      );
+      await _waitFor(() => holes.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
 
-      // 300 frames against a 256-frame hold: seqs 4..47 are evicted unparked.
-      for (var seq = 4; seq <= 303; seq++) {
-        await gateway.sendEvent(
-          _event(type: 'message.delta', seq: seq, text: 'flood-$seq'),
-        );
-      }
-      // Parked frames never reach a listener, so the barrier frame (another
-      // session, no replay in flight) is what proves the whole flood has been
-      // processed — frames on one socket arrive in order.
-      await _sendBarrier(gateway, received, seq: 1);
+      expect(holes, <String>[_sessionId]);
 
-      release.complete();
-      // 300 frames were flooded ahead of this wait; the release flushes 256.
-      await _waitFor(
-        () => received.length >= 260,
-        timeout: const Duration(seconds: 20),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-
-      final seqs = received
-          .where((event) => event.sessionId == _sessionId)
-          .map((event) => event.seq)
-          .toList();
-      // Whatever survived the hold is still delivered in order, once each: the
-      // silent part of the eviction is what the report has to cover.
-      expect(seqs, <int>[
-        1,
-        2,
-        3,
-        ...List<int>.generate(256, (index) => index + 48),
-      ]);
-      for (var index = 1; index < seqs.length; index++) {
-        expect(seqs[index], greaterThan(seqs[index - 1]!));
-      }
-      // The frames the hold evicted were never delivered, so their seqs are a
-      // hole in the delivered stream: the caller has to be told to re-read
-      // history, exactly as for a truncated window.
-      expect(truncated, <String>[_sessionId]);
-    },
-  );
-
-  test(
-    'a close during a replay round drops the parked frames instead of '
-    'flushing them',
-    () async {
-      final gateway = await _ReplayFakeGateway.start();
-      addTearDown(gateway.stop);
-      final client = _clientFor(gateway);
-      addTearDown(client.close);
-      final received = <StreamEvent>[];
-      client.onStreamEvent = received.add;
-      final truncated = <String>[];
-      client.onReplayTruncated = truncated.add;
-
-      await client.connect().timeout(const Duration(seconds: 10));
-      for (final seq in <int>[1, 2, 3]) {
-        await gateway.sendEvent(
-          _event(type: 'message.delta', seq: seq, text: 'live-$seq'),
-        );
-      }
-      await _waitFor(() => received.length == 3);
-
-      final release = Completer<void>();
-      gateway.sinceResult = (sessionId, lastSeen) async {
-        await release.future;
-        return <String, dynamic>{
-          'epoch': gateway.epoch,
-          'events': const <Object>[],
-          'latest_seq': 0,
-          'truncated': false,
-        };
-      };
-
-      await gateway.dropSocket();
-      await _waitFor(() => !client.isConnected);
-      await client.connect().timeout(const Duration(seconds: 20));
-      await _waitFor(
-        () => gateway.requests.any(
-          (request) => request['method'] == 'session.events.since',
-        ),
-      );
-
+      // The old cursor was 3. If the client advanced it to latest_seq 9, this
+      // frame is swallowed; dropping the cursor must let it paint.
       await gateway.sendEvent(
-        _event(type: 'message.delta', seq: 4, text: 'parked-4'),
+        _event(type: 'message.delta', seq: 5, text: 'after-gap'),
       );
-      await _sendBarrier(gateway, received, seq: 1);
-      // The barrier frame belongs to another session; parked frames reach no
-      // listener at all, so the session's seqs are still [1, 2, 3].
-      Iterable<int?> sessionSeqs() => received
-          .where((event) => event.sessionId == _sessionId)
-          .map((event) => event.seq);
-      expect(sessionSeqs(), <int>[1, 2, 3]);
-
-      // A deliberate teardown owns this client's state from here on: the window
-      // still in flight belongs to a socket that no longer exists, so its parked
-      // frames must not be dispatched into the closed client.
-      client.close();
-      expect(client.isConnected, isFalse);
-      release.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-
-      expect(sessionSeqs(), <int>[1, 2, 3]);
-      expect(truncated, isEmpty);
+      await _waitFor(() => received.length >= 4);
+      expect(received.last.data['text'], 'after-gap');
     },
   );
+
+  test('a replay answer re-delivers its open_requests', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final received = <StreamEvent>[];
+    final requests = <GatewayServerRequest>[];
+    client.onStreamEvent = received.add;
+    client.onServerRequest = (request) {
+      requests.add(request);
+      return true;
+    };
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    await gateway.sendEvent(
+      _event(type: 'message.delta', seq: 1, text: 'live-1'),
+    );
+    await _waitFor(() => received.length == 1);
+
+    gateway.sinceResult = (sessionId, lastSeen) async => <String, dynamic>{
+      'epoch': gateway.processEpoch,
+      'replay_epoch': gateway.sessionEpoch,
+      'events': const <Object>[],
+      'latest_seq': 1,
+      'truncated': true,
+      'snapshot_required': true,
+      'open_requests': [
+        {
+          'id': 'srq-1',
+          'method': 'approval',
+          'params': {
+            'session_id': _sessionId,
+            'command': 'rm -rf build',
+            'choices': ['once', 'deny'],
+          },
+        },
+      ],
+    };
+
+    await gateway.dropSocket();
+    await _waitFor(() => !client.isConnected);
+    await client.connect().timeout(const Duration(seconds: 20));
+    await _waitFor(() => requests.isNotEmpty);
+
+    expect(requests.single.id, 'srq-1');
+    expect(requests.single.method, 'approval');
+  });
+
+  test('reports a hole when the parked-frame buffer overflows', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final received = <StreamEvent>[];
+    client.onStreamEvent = received.add;
+    final truncated = <String>[];
+    client.onReplayTruncated = truncated.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    for (final seq in <int>[1, 2, 3]) {
+      await gateway.sendEvent(
+        _event(type: 'message.delta', seq: seq, text: 'live-$seq'),
+      );
+    }
+    await _waitFor(() => received.length == 3);
+
+    // Hold the replay answer open, then flood the session with more frames
+    // than the parked-frame bound: the oldest parked frames fall out of the
+    // hold, so flushing the rest jumps their seqs. That hole is exactly as
+    // unrecoverable as a truncated window and must be reported the same way.
+    final release = Completer<void>();
+    gateway.sinceResult = (sessionId, lastSeen) async {
+      await release.future;
+      return <String, dynamic>{
+        'epoch': gateway.processEpoch,
+        'events': const <Object>[],
+        'latest_seq': 0,
+        'truncated': false,
+      };
+    };
+
+    await gateway.dropSocket();
+    await _waitFor(() => !client.isConnected);
+    await client.connect().timeout(const Duration(seconds: 20));
+    await _waitFor(
+      () => gateway.requests.any(
+        (request) => request['method'] == 'session.events.since',
+      ),
+    );
+
+    // 300 frames against a 256-frame hold: seqs 4..47 are evicted unparked.
+    for (var seq = 4; seq <= 303; seq++) {
+      await gateway.sendEvent(
+        _event(type: 'message.delta', seq: seq, text: 'flood-$seq'),
+      );
+    }
+    // Parked frames never reach a listener, so the barrier frame (another
+    // session, no replay in flight) is what proves the whole flood has been
+    // processed — frames on one socket arrive in order.
+    await _sendBarrier(gateway, received, seq: 1);
+
+    release.complete();
+    // 300 frames were flooded ahead of this wait; the release flushes 256.
+    await _waitFor(
+      () => received.length >= 260,
+      timeout: const Duration(seconds: 20),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    final seqs = received
+        .where((event) => event.sessionId == _sessionId)
+        .map((event) => event.seq)
+        .toList();
+    // Whatever survived the hold is still delivered in order, once each: the
+    // silent part of the eviction is what the report has to cover.
+    expect(seqs, <int>[
+      1,
+      2,
+      3,
+      ...List<int>.generate(256, (index) => index + 48),
+    ]);
+    for (var index = 1; index < seqs.length; index++) {
+      expect(seqs[index], greaterThan(seqs[index - 1]!));
+    }
+    // The frames the hold evicted were never delivered, so their seqs are a
+    // hole in the delivered stream: the caller has to be told to re-read
+    // history, exactly as for a truncated window.
+    expect(truncated, <String>[_sessionId]);
+  });
+
+  test('a close during a replay round drops the parked frames instead of '
+      'flushing them', () async {
+    final gateway = await _ReplayFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = _clientFor(gateway);
+    addTearDown(client.close);
+    final received = <StreamEvent>[];
+    client.onStreamEvent = received.add;
+    final truncated = <String>[];
+    client.onReplayTruncated = truncated.add;
+
+    await client.connect().timeout(const Duration(seconds: 10));
+    for (final seq in <int>[1, 2, 3]) {
+      await gateway.sendEvent(
+        _event(type: 'message.delta', seq: seq, text: 'live-$seq'),
+      );
+    }
+    await _waitFor(() => received.length == 3);
+
+    final release = Completer<void>();
+    gateway.sinceResult = (sessionId, lastSeen) async {
+      await release.future;
+      return <String, dynamic>{
+        'epoch': gateway.processEpoch,
+        'events': const <Object>[],
+        'latest_seq': 0,
+        'truncated': false,
+      };
+    };
+
+    await gateway.dropSocket();
+    await _waitFor(() => !client.isConnected);
+    await client.connect().timeout(const Duration(seconds: 20));
+    await _waitFor(
+      () => gateway.requests.any(
+        (request) => request['method'] == 'session.events.since',
+      ),
+    );
+
+    await gateway.sendEvent(
+      _event(type: 'message.delta', seq: 4, text: 'parked-4'),
+    );
+    await _sendBarrier(gateway, received, seq: 1);
+    // The barrier frame belongs to another session; parked frames reach no
+    // listener at all, so the session's seqs are still [1, 2, 3].
+    Iterable<int?> sessionSeqs() => received
+        .where((event) => event.sessionId == _sessionId)
+        .map((event) => event.seq);
+    expect(sessionSeqs(), <int>[1, 2, 3]);
+
+    // A deliberate teardown owns this client's state from here on: the window
+    // still in flight belongs to a socket that no longer exists, so its parked
+    // frames must not be dispatched into the closed client.
+    client.close();
+    expect(client.isConnected, isFalse);
+    release.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+
+    expect(sessionSeqs(), <int>[1, 2, 3]);
+    expect(truncated, isEmpty);
+  });
 
   test('a close while disconnected still clears the seq watermarks', () async {
     final gateway = await _ReplayFakeGateway.start();
@@ -572,7 +867,7 @@ void main() {
       gateway.sinceResult = (sessionId, lastSeen) async {
         await release.future;
         return <String, dynamic>{
-          'epoch': gateway.epoch,
+          'epoch': gateway.processEpoch,
           'events': <Object>[
             _event(type: 'message.delta', seq: 4, text: 'hole-4'),
           ],
@@ -651,7 +946,8 @@ void main() {
       gateway.sinceResult = (sessionId, lastSeen) async {
         answered.complete();
         return <String, dynamic>{
-          'epoch': 'e2',
+          'epoch': gateway.processEpoch,
+          'replay_epoch': 'sess-2',
           'events': <Object>[
             _event(type: 'message.delta', seq: 4, text: 'stale-4'),
           ],
@@ -671,7 +967,12 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
 
       await gateway.sendEvent(
-        _event(type: 'message.delta', seq: 1, text: 'after-1'),
+        _event(
+          type: 'message.delta',
+          seq: 1,
+          text: 'after-1',
+          replayEpoch: 'sess-2',
+        ),
       );
       await gateway.sendEvent(
         _event(
@@ -679,6 +980,7 @@ void main() {
           seq: 1,
           text: 'turn-after-1',
           turnId: 'turn-x',
+          replayEpoch: 'sess-2',
         ),
       );
       await _sendBarrier(gateway, received, seq: 1);
@@ -697,10 +999,7 @@ void main() {
         ],
       );
       // Nothing from the old numbering painted, the rejected window included.
-      expect(
-        received.any((event) => event.data['text'] == 'stale-4'),
-        isFalse,
-      );
+      expect(received.any((event) => event.data['text'] == 'stale-4'), isFalse);
     },
   );
 
@@ -733,11 +1032,21 @@ void main() {
 
     // A duplicate inside a turn that is still held is still dropped...
     await gateway.sendEvent(
-      _event(type: 'message.delta', seq: 1, text: 'turn-65-dup', turnId: 'turn-65'),
+      _event(
+        type: 'message.delta',
+        seq: 1,
+        text: 'turn-65-dup',
+        turnId: 'turn-65',
+      ),
     );
     // ...while the evicted turn starts over instead of being suppressed forever.
     await gateway.sendEvent(
-      _event(type: 'message.delta', seq: 1, text: 'turn-1-restart', turnId: 'turn-1'),
+      _event(
+        type: 'message.delta',
+        seq: 1,
+        text: 'turn-1-restart',
+        turnId: 'turn-1',
+      ),
     );
     await _sendBarrier(gateway, received, seq: 2);
 
@@ -783,8 +1092,7 @@ Future<void> _sendBarrier(
   // wait is wider than the plain delivery default.
   await _waitFor(
     () => received.any(
-      (event) =>
-          event.sessionId == _barrierSessionId && event.seq == seq,
+      (event) => event.sessionId == _barrierSessionId && event.seq == seq,
     ),
     timeout: const Duration(seconds: 20),
   );
@@ -803,10 +1111,12 @@ Map<String, dynamic> _event({
   required String text,
   String sessionId = _sessionId,
   String? turnId,
+  String replayEpoch = _sessionEpoch,
 }) => <String, dynamic>{
   'type': type,
   'session_id': sessionId,
   'seq': seq,
+  'replay_epoch': replayEpoch,
   'turn_id': ?turnId,
   'message_id': 'message-$seq',
   'payload': <String, dynamic>{'text': text},
@@ -839,9 +1149,11 @@ class _ReplayFakeGateway {
   /// 1-based connection ordinal it arrived on.
   final List<Map<String, dynamic>> requests = [];
 
-  /// Server process identity advertised in `gateway.ready` and in every
-  /// `session.events.since` answer.
-  String epoch = 'e1';
+  /// Server process identity advertised in `gateway.ready`.
+  String processEpoch = _processEpoch;
+
+  /// Session-local identity echoed by live frames and replay answers.
+  String sessionEpoch = _sessionEpoch;
 
   int connectionCount = 0;
 
@@ -867,7 +1179,8 @@ class _ReplayFakeGateway {
     final socket = await WebSocketTransformer.upgrade(httpRequest);
     _sockets.add(socket);
     connectionCount++;
-    _safeAdd(socket,
+    _safeAdd(
+      socket,
       jsonEncode(<String, dynamic>{
         'jsonrpc': '2.0',
         'method': 'event',
@@ -875,7 +1188,7 @@ class _ReplayFakeGateway {
           'type': 'gateway.ready',
           'payload': <String, dynamic>{
             'heartbeat': true,
-            'replay_epoch': epoch,
+            'replay_epoch': processEpoch,
           },
         },
       }),
@@ -911,7 +1224,8 @@ class _ReplayFakeGateway {
           : -1;
       final answer = sinceResult == null
           ? <String, dynamic>{
-              'epoch': epoch,
+              'epoch': processEpoch,
+              'replay_epoch': sessionEpoch,
               'events': const <Object>[],
               'latest_seq': 0,
               'truncated': false,
@@ -955,7 +1269,8 @@ class _ReplayFakeGateway {
       () => index < 0 ? _sockets.isNotEmpty : _sockets.length > index,
     );
     final socket = _sockets[index < 0 ? _sockets.length - 1 : index];
-    _safeAdd(socket,
+    _safeAdd(
+      socket,
       jsonEncode(<String, dynamic>{
         'jsonrpc': '2.0',
         'method': 'event',

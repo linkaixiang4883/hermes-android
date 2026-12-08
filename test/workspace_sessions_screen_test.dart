@@ -240,12 +240,75 @@ void main() {
     },
   );
 
-  testWidgets('reloadSignal performs a full load and refreshes project labels', (
+  testWidgets(
+    'resuming after background full-reloads and keeps the poll alive',
+    (tester) async {
+      var fullLoads = 0;
+      var headLoads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: hermesTheme(Brightness.dark),
+          home: WorkspaceSessionsScreen(
+            title: 'Chats',
+            view: WorkspaceSessionView.all,
+            embedded: true,
+            refreshInterval: const Duration(seconds: 10),
+            load: () async {
+              fullLoads++;
+              return WorkspaceSessionsData(sessions: [_session('s1', 'Fresh')]);
+            },
+            loadHead: () async {
+              headLoads++;
+              return [_session('s1', 'Fresh')];
+            },
+            onOpenSession: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(fullLoads, 1);
+
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      for (final state in const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(fullLoads, 2, reason: 'resume must full-reload');
+      expect(headLoads, 0);
+
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(headLoads, 1, reason: 'the 10s head poll must survive resume');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets('resuming during an in-flight head load queues the full reload', (
     tester,
   ) async {
-    var loads = 0;
-    final tick = ValueNotifier<int>(0);
-    addTearDown(tick.dispose);
+    var fullLoads = 0;
+    var headLoads = 0;
+    final headGate = Completer<List<Session>>();
+    final refresh = ValueNotifier<int>(0);
+    addTearDown(refresh.dispose);
+
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -255,29 +318,92 @@ void main() {
           title: 'Chats',
           view: WorkspaceSessionView.all,
           embedded: true,
-          reloadSignal: tick,
+          refreshSignal: refresh,
           load: () async {
-            loads++;
-            return WorkspaceSessionsData(
-              sessions: [_session('s1', 'Project chat')],
-              projectLabels: loads > 1
-                  ? const {'s1': 'hermes-android'}
-                  : const {},
-            );
+            fullLoads++;
+            return WorkspaceSessionsData(sessions: [_session('s1', 'Fresh')]);
+          },
+          loadHead: () async {
+            headLoads++;
+            return headGate.future;
           },
           onOpenSession: (_) {},
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('hermes-android'), findsNothing);
+    expect(fullLoads, 1);
 
-    tick.value++;
+    refresh.value++;
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(headLoads, 1);
+
+    for (final state in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    for (final state in const [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+
+    expect(fullLoads, 1, reason: 'the head request is still in flight');
+    headGate.complete([_session('s1', 'Fresh')]);
     await tester.pumpAndSettle();
+    expect(fullLoads, 2, reason: 'the full reload must be queued');
 
-    expect(loads, 2);
-    expect(find.text('hermes-android'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
+
+  testWidgets(
+    'reloadSignal performs a full load and refreshes project labels',
+    (tester) async {
+      var loads = 0;
+      final tick = ValueNotifier<int>(0);
+      addTearDown(tick.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: hermesTheme(Brightness.dark),
+          home: WorkspaceSessionsScreen(
+            title: 'Chats',
+            view: WorkspaceSessionView.all,
+            embedded: true,
+            reloadSignal: tick,
+            load: () async {
+              loads++;
+              return WorkspaceSessionsData(
+                sessions: [_session('s1', 'Project chat')],
+                projectLabels: loads > 1
+                    ? const {'s1': 'hermes-android'}
+                    : const {},
+              );
+            },
+            onOpenSession: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('hermes-android'), findsNothing);
+
+      tick.value++;
+      await tester.pumpAndSettle();
+
+      expect(loads, 2);
+      expect(find.text('hermes-android'), findsOneWidget);
+    },
+  );
 
   testWidgets('sessions.changed signal refreshes the head after debounce', (
     tester,
@@ -295,9 +421,8 @@ void main() {
           view: WorkspaceSessionView.all,
           embedded: true,
           refreshSignal: tick,
-          load: () async => WorkspaceSessionsData(
-            sessions: [_session('old', 'Old chat')],
-          ),
+          load: () async =>
+              WorkspaceSessionsData(sessions: [_session('old', 'Old chat')]),
           loadHead: () async {
             headCalls++;
             return [_session('new', 'New chat')];
@@ -342,19 +467,70 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(kWorkspaceSessionSearchKey),
-      'Matching',
-    );
+    await tester.enterText(find.byKey(kWorkspaceSessionSearchKey), 'Matching');
     await tester.pumpAndSettle();
 
     expect(loadMoreCalls, greaterThan(0));
     expect(find.text('Matching old chat'), findsOneWidget);
   });
 
-  testWidgets('a short filtered list auto-loads the next page', (
+  testWidgets('does not page while a full refresh is in flight', (
     tester,
   ) async {
+    var fullLoads = 0;
+    var loadMoreCalls = 0;
+    final reload = ValueNotifier<int>(0);
+    final refreshGate = Completer<WorkspaceSessionsData>();
+    addTearDown(reload.dispose);
+
+    final sessions = [for (var i = 0; i < 100; i++) _session('s$i', 'Chat $i')];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: hermesTheme(Brightness.dark),
+        home: WorkspaceSessionsScreen(
+          title: 'Chats',
+          view: WorkspaceSessionView.all,
+          embedded: true,
+          reloadSignal: reload,
+          load: () async {
+            fullLoads++;
+            if (fullLoads == 1) {
+              return WorkspaceSessionsData(sessions: sessions);
+            }
+            return refreshGate.future;
+          },
+          loadMore: (offset) async {
+            loadMoreCalls++;
+            return const [];
+          },
+          onOpenSession: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fullLoads, 1);
+
+    reload.value++;
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(fullLoads, 2, reason: 'the full refresh is now in flight');
+
+    // Search would normally drain pages; while the full refresh owns the
+    // accumulator, starting a page request would splice an old offset onto the
+    // refreshed list.
+    await tester.enterText(find.byKey(kWorkspaceSessionSearchKey), 'Chat');
+    await tester.pump();
+    expect(loadMoreCalls, 0);
+
+    refreshGate.complete(WorkspaceSessionsData(sessions: sessions));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('a short filtered list auto-loads the next page', (tester) async {
     var loadMoreCalls = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -389,7 +565,7 @@ void main() {
     expect(list.physics, isA<AlwaysScrollableScrollPhysics>());
   });
 
-  testWidgets('the silent tick refreshes only the head and merges it', (
+  testWidgets('the silent tick refreshes only the head and drops stale rows', (
     tester,
   ) async {
     var fullLoads = 0;
@@ -428,7 +604,9 @@ void main() {
     expect(headLoads, 1);
     expect(fullLoads, 1, reason: 'the tick must not re-page the whole list');
     expect(find.text('New chat'), findsOneWidget);
-    expect(find.text('Old chat'), findsOneWidget);
+    // The first page is authoritative while no loadMore has run: a row that
+    // disappeared from head was archived/deleted, not an older page.
+    expect(find.text('Old chat'), findsNothing);
 
     // Dispose the periodic timer so the test ends with no pending timers.
     await tester.pumpWidget(const SizedBox());
@@ -942,9 +1120,7 @@ void main() {
     expect(loads, 2);
   });
 
-  testWidgets('marks a session with live work from the roster', (
-    tester,
-  ) async {
+  testWidgets('marks a session with live work from the roster', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -969,9 +1145,7 @@ void main() {
     expect(find.text('3'), findsOneWidget);
   });
 
-  testWidgets('does not mark sessions absent from the roster', (
-    tester,
-  ) async {
+  testWidgets('does not mark sessions absent from the roster', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -1009,12 +1183,7 @@ void main() {
       final result = filterCronChats(
         sessions: [
           _session('cron_1', 'Nightly report', source: 'cron'),
-          _session(
-            'cron_2',
-            'Weekly report',
-            source: 'cron',
-            archived: true,
-          ),
+          _session('cron_2', 'Weekly report', source: 'cron', archived: true),
         ],
         filter: WorkspaceChatsFilter.archived,
         query: 'weekly',

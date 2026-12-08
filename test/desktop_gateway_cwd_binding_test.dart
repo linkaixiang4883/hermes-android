@@ -123,6 +123,20 @@ class _FakeGateway {
         final socket = await WebSocketTransformer.upgrade(request);
         _socket = socket;
         socketOpens++;
+        _safeAdd(
+          socket,
+          jsonEncode({
+            'jsonrpc': '2.0',
+            'method': 'event',
+            'params': {
+              'type': 'gateway.ready',
+              'payload': {
+                'heartbeat': true,
+                'replay_epoch': 'legacy-process-1',
+              },
+            },
+          }),
+        );
         socket.listen((raw) {
           _answer(socket, jsonDecode(raw as String) as Map<String, dynamic>);
         });
@@ -282,50 +296,50 @@ void main() {
     },
   );
 
-  test('legacy image staging never attaches a manifest to prompt.submit', () async {
-    final gateway = _FakeGateway(
-      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-    );
-    gateway.liveSessionId = 'mob-image';
-    final client = DesktopGatewayClient.fromConnection(
-      _connection(gateway.baseUrl),
-    );
-    addTearDown(() async {
-      client.close();
-      await gateway.close();
-    });
+  test(
+    'legacy image staging never attaches a manifest to prompt.submit',
+    () async {
+      final gateway = _FakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      );
+      gateway.liveSessionId = 'mob-image';
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
 
-    await client.ensureSession('mob-image');
-    final image = await client.attachImage(
-      sessionId: 'mob-image',
-      name: 'photo.png',
-      dataUrl: 'data:image/png;base64,AAAA',
-    );
-    expect(image.path, '/tmp/hermes/image.png');
-    expect(gateway.images.single['session_id'], 'runtime-1');
+      await client.ensureSession('mob-image');
+      final image = await client.attachImage(
+        sessionId: 'mob-image',
+        name: 'photo.png',
+        dataUrl: 'data:image/png;base64,AAAA',
+      );
+      expect(image.path, '/tmp/hermes/image.png');
+      expect(gateway.images.single['session_id'], 'runtime-1');
 
-    await client.submitPrompt(
-      sessionId: 'mob-image',
-      text: 'hello',
-      onEvent: (_) {},
-      onSent: () {},
-    );
+      await client.submitPrompt(
+        sessionId: 'mob-image',
+        text: 'hello',
+        onEvent: (_) {},
+        onSent: () {},
+      );
 
-    expect(gateway.prompts, hasLength(1));
-    expect(gateway.prompts.single, {
-      'session_id': 'runtime-1',
-      'text': 'hello',
-    });
+      expect(gateway.prompts, hasLength(1));
+      expect(gateway.prompts.single, {
+        'session_id': 'runtime-1',
+        'text': 'hello',
+      });
 
-    await client.detachImage(
-      sessionId: 'mob-image',
-      path: image.path,
-    );
-    expect(gateway.detaches.single, {
-      'session_id': 'runtime-1',
-      'path': '/tmp/hermes/image.png',
-    });
-  });
+      await client.detachImage(sessionId: 'mob-image', path: image.path);
+      expect(gateway.detaches.single, {
+        'session_id': 'runtime-1',
+        'path': '/tmp/hermes/image.png',
+      });
+    },
+  );
 
   test('a chat can read its prompt before the session is ever bound', () async {
     final gateway = _FakeGateway(
@@ -600,26 +614,28 @@ void main() {
     },
   );
 
-  test('closing the client clears prompts that can no longer be answered',
-      () async {
-    final gateway = _FakeGateway(
-      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-    );
-    final client = DesktopGatewayClient.fromConnection(
-      _connection(gateway.baseUrl),
-    );
-    addTearDown(() async {
+  test(
+    'closing the client clears prompts that can no longer be answered',
+    () async {
+      final gateway = _FakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      );
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
+
+      await client.ensureSession('mob-close');
+      gateway.pushApproval();
+      await _waitFor(() => client.pendingPrompts.value.isNotEmpty);
+
       client.close();
-      await gateway.close();
-    });
-
-    await client.ensureSession('mob-close');
-    gateway.pushApproval();
-    await _waitFor(() => client.pendingPrompts.value.isNotEmpty);
-
-    client.close();
-    expect(client.pendingPrompts.value, isEmpty);
-  });
+      expect(client.pendingPrompts.value, isEmpty);
+    },
+  );
 
   test('a chat that already exists is never re-homed by the remembered '
       'folder', () async {

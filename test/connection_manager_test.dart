@@ -174,7 +174,8 @@ Future<void> _expectFailClosedPromptDisconnect(
           return;
         }
 
-        _safeAdd(socket,
+        _safeAdd(
+          socket,
           jsonEncode({
             'jsonrpc': '2.0',
             'id': request['id'],
@@ -192,7 +193,8 @@ Future<void> _expectFailClosedPromptDisconnect(
         }
 
         for (var index = 0; index < 2; index += 1) {
-          _safeAdd(socket,
+          _safeAdd(
+            socket,
             jsonEncode({
               'jsonrpc': '2.0',
               'method': 'event',
@@ -2246,7 +2248,8 @@ void main() {
           socket.listen((message) {
             final frame = jsonDecode(message as String) as Map<String, dynamic>;
             frames.add(frame);
-            _safeAdd(socket,
+            _safeAdd(
+              socket,
               jsonEncode({
                 'jsonrpc': '2.0',
                 'id': frame['id'],
@@ -2370,7 +2373,8 @@ void main() {
         await client.connect();
         final readyFuture = client.waitForGatewayReady();
         final socket = await socketSeen.future;
-        _safeAdd(socket,
+        _safeAdd(
+          socket,
           jsonEncode({
             'jsonrpc': '2.0',
             'method': 'event',
@@ -2459,7 +2463,8 @@ void main() {
         try {
           await client.connect();
           final firstSocket = await firstSocketSeen.future;
-          _safeAdd(firstSocket,
+          _safeAdd(
+            firstSocket,
             jsonEncode({
               'jsonrpc': '2.0',
               'method': 'event',
@@ -2469,7 +2474,8 @@ void main() {
               },
             }),
           );
-          _safeAdd(firstSocket,
+          _safeAdd(
+            firstSocket,
             jsonEncode({
               'jsonrpc': '2.0',
               'method': 'event',
@@ -2484,7 +2490,8 @@ void main() {
 
           await client.connect();
           final secondSocket = await secondSocketSeen.future;
-          _safeAdd(secondSocket,
+          _safeAdd(
+            secondSocket,
             jsonEncode({
               'jsonrpc': '2.0',
               'method': 'event',
@@ -2494,7 +2501,8 @@ void main() {
               },
             }),
           );
-          _safeAdd(secondSocket,
+          _safeAdd(
+            secondSocket,
             jsonEncode({
               'jsonrpc': '2.0',
               'method': 'event',
@@ -2572,7 +2580,8 @@ void main() {
                 final request =
                     jsonDecode(raw as String) as Map<String, dynamic>;
                 requests.add(request);
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'id': request['id'],
@@ -2580,7 +2589,8 @@ void main() {
                   }),
                 );
                 if (requests.length == 2) {
-                  _safeAdd(socket,
+                  _safeAdd(
+                    socket,
                     jsonEncode({
                       'jsonrpc': '2.0',
                       'method': 'event',
@@ -2591,7 +2601,8 @@ void main() {
                       },
                     }),
                   );
-                  _safeAdd(socket,
+                  _safeAdd(
+                    socket,
                     jsonEncode({
                       'jsonrpc': '2.0',
                       'method': 'event',
@@ -2663,7 +2674,8 @@ void main() {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               requests.add(request);
               if (request['method'] == 'fixture.stream') {
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'id': request['id'],
@@ -2673,7 +2685,8 @@ void main() {
                   }),
                 );
               } else {
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'id': request['id'],
@@ -2745,7 +2758,8 @@ void main() {
               _safeAdd(socket, jsonEncode(firstFrame));
               _safeAdd(socket, jsonEncode(firstFrame));
               Timer(const Duration(milliseconds: 100), () {
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'method': 'event',
@@ -2809,7 +2823,8 @@ void main() {
                 final request =
                     jsonDecode(raw as String) as Map<String, dynamic>;
                 requestCount += 1;
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'id': request['id'],
@@ -2897,7 +2912,8 @@ void main() {
                 final request =
                     jsonDecode(raw as String) as Map<String, dynamic>;
                 requestCount += 1;
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'id': request['id'],
@@ -3001,7 +3017,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3035,7 +3052,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3092,7 +3110,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3150,7 +3169,8 @@ void main() {
                 final request =
                     jsonDecode(raw as String) as Map<String, dynamic>;
                 requestSeen.complete(request);
-                _safeAdd(socket,
+                _safeAdd(
+                  socket,
                   jsonEncode({
                     'jsonrpc': '2.0',
                     'id': request['id'],
@@ -3173,9 +3193,7 @@ void main() {
           expect(created.storedSessionId, 'stored-created');
           final request = await requestSeen.future;
           expect(request['method'], 'session.create');
-          expect(request['params'], {
-            'cwd': '/srv/projects/hermes-android',
-          });
+          expect(request['params'], {'cwd': '/srv/projects/hermes-android'});
           expect(request['params'], isNot(contains('session_id')));
         } finally {
           client.close();
@@ -3194,7 +3212,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               requests.add(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3495,7 +3514,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               requests.add(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3560,7 +3580,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3600,7 +3621,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3640,7 +3662,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3680,7 +3703,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3722,7 +3746,8 @@ void main() {
             socket.listen((raw) {
               final request = jsonDecode(raw as String) as Map<String, dynamic>;
               if (!requestSeen.isCompleted) requestSeen.complete(request);
-              _safeAdd(socket,
+              _safeAdd(
+                socket,
                 jsonEncode({
                   'jsonrpc': '2.0',
                   'id': request['id'],
@@ -3992,6 +4017,16 @@ class _ProjectGatewayFixture {
     final requestsForSocket = <Map<String, dynamic>>[];
     openSockets.add(socket);
     perSocketRequests.add(requestsForSocket);
+    // A real socket greets before any profile-sensitive RPC; without this the
+    // client correctly waits for the greeting before resuming.
+    safeAdd(socket, {
+      'jsonrpc': '2.0',
+      'method': 'event',
+      'params': {
+        'type': 'gateway.ready',
+        'payload': {'heartbeat': true, 'replay_epoch': 'legacy-process-1'},
+      },
+    });
     socket.listen(
       (raw) {
         final request = jsonDecode(raw as String) as Map<String, dynamic>;

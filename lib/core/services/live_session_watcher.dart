@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'desktop_gateway_client.dart';
+import 'ws_client.dart' show JsonRpcError;
 
 /// Keeps this client attached to the sessions that are RUNNING.
 ///
@@ -36,6 +37,7 @@ class LiveSessionWatcher {
   bool _running = false;
   Future<void>? _tickInFlight;
   final Set<String> _attached = <String>{};
+  final Set<String> _gone = <String>{};
   final Map<String, String> _titles = <String, String>{};
 
   /// Gateway runtime session id -> title, learned from the active list.
@@ -60,6 +62,7 @@ class LiveSessionWatcher {
   /// A new socket has no attachments; the next tick re-establishes them.
   void resetAttachments() {
     _attached.clear();
+    _gone.clear();
   }
 
   Future<void> tick() {
@@ -75,6 +78,18 @@ class LiveSessionWatcher {
   Future<void> _tick() async {
     try {
       final rows = await (activeSessionLoader ?? client!.listActiveSessions)();
+      final activeIds = <String>{};
+      for (final row in rows) {
+        final runtimeId = row['id']?.toString() ?? '';
+        if (runtimeId.isEmpty) continue;
+        final storedKey = (row['session_key'] ?? '').toString().trim();
+        activeIds.add(storedKey.isNotEmpty ? storedKey : runtimeId);
+      }
+      // A session can disappear from active_list without an idle row (reclaim,
+      // LRU eviction). Forget both caches so a later reappearance can attach;
+      // otherwise _attached/_gone outlive the row for the whole socket.
+      _attached.removeWhere((id) => !activeIds.contains(id));
+      _gone.removeWhere((id) => !activeIds.contains(id));
       var titlesChanged = false;
       for (final row in rows) {
         final runtimeId = row['id']?.toString() ?? '';
@@ -101,12 +116,19 @@ class LiveSessionWatcher {
           _attached.remove(activationId);
           continue;
         }
+        if (_gone.contains(activationId)) continue;
         if (_attached.contains(activationId)) continue;
         try {
           await (sessionActivator ?? client!.activateSession)(activationId);
           _attached.add(activationId);
+        } on JsonRpcError catch (error) {
+          if (error.code == 4001 || error.code == 4007) {
+            // The row names a session the gateway no longer has. Retrying every
+            // tick cannot make it exist; a new socket gets a fresh chance.
+            _gone.add(activationId);
+          }
         } catch (_) {
-          // A finalized/compute-host session refuses the attach; it cannot be
+          // A transient attach failure (or a compute-host session) cannot be
           // watched from this client. Never let one row kill the whole tick.
         }
       }

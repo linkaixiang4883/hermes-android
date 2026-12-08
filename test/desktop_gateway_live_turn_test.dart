@@ -260,6 +260,20 @@ class _LiveTurnFakeGateway {
         await request.response.close();
       case '/api/ws':
         final socket = await WebSocketTransformer.upgrade(request);
+        _safeAdd(
+          socket,
+          jsonEncode({
+            'jsonrpc': '2.0',
+            'method': 'event',
+            'params': {
+              'type': 'gateway.ready',
+              'payload': {
+                'heartbeat': true,
+                'replay_epoch': 'legacy-process-1',
+              },
+            },
+          }),
+        );
         socket.listen((raw) {
           _answer(socket, jsonDecode(raw as String) as Map<String, dynamic>);
         });

@@ -351,25 +351,65 @@ class WsClient {
   /// [_maxTurnWatermarks], oldest turn evicted first.
   final Map<String, int> _lastSeenTurnSeq = {};
 
+  /// Session-local replay epoch, keyed by runtime session id.
+  ///
+  /// `gateway.ready.replay_epoch` is the *process* identity and lives in
+  /// [_replayEpoch]. The authority `SessionEvents` epoch is session-local
+  /// (a UUID scoped to one session) and appears as `replay_epoch` on resume
+  /// snapshots, live frames and `session.events.since` answers. The two are
+  /// unrelated; mixing them (as the old replay code did) drops every
+  /// watermark whenever an authority socket reconnects.
+  final Map<String, String> _sessionReplayEpochs = {};
+
+  void _clearReplayState(String sessionId) {
+    _lastSeenSeq.remove(sessionId);
+    _lastSeenTurnSeq.removeWhere(
+      (key, _) => key.startsWith('$sessionId\u0000'),
+    );
+  }
+
+  void _rememberSessionReplayEpoch(String? sessionId, Object? raw) {
+    if (sessionId == null || sessionId.isEmpty || raw is! String) return;
+    final epoch = raw.trim();
+    if (epoch.isEmpty) return;
+    final previous = _sessionReplayEpochs[sessionId];
+    if (previous != null && previous != epoch) {
+      _clearReplayState(sessionId);
+    }
+    _sessionReplayEpochs[sessionId] = epoch;
+  }
+
   /// Live frames parked while their session's replay window is in flight. A
   /// frame racing the answer must not dispatch ahead of the gap it would then
   /// suppress as a duplicate (desktop `replayHold` in json-rpc-gateway.ts).
+  /// Parked live frames, keyed by replay round and session. The round in the
+  /// key is what keeps a socket teardown from flushing or discarding frames
+  /// that belong to a newer socket.
   final Map<String, List<StreamEvent>> _replayHold = {};
 
-  /// Sessions whose parked-frame buffer overflowed during the window in flight:
-  /// the frames evicted to keep the hold bounded were never delivered, so their
-  /// seqs are a hole in the dispatched stream. Reported once the surviving
-  /// frames have flushed (see [_flushReplayHold]).
+  /// Round-qualified sessions whose parked-frame buffer overflowed during the
+  /// window in flight: the frames evicted to keep the hold bounded were never
+  /// delivered, so their seqs are a hole in the dispatched stream. Reported
+  /// once the surviving frames have flushed (see [_flushReplayHold]).
   final Set<String> _replayHoldOverflowed = {};
 
-  /// Sessions whose current replay round already reported a hole (a truncated
-  /// window). Truncation and overflow describe one and the same gap, so a round
-  /// reports at most once ([_reportReplayHole]); the round's end consumes the
-  /// marker, so it cannot leak into a later round.
+  /// Round-qualified sessions whose current replay round already reported a
+  /// hole (a truncated window). Truncation and overflow describe one and the
+  /// same gap, so a round reports at most once ([_reportReplayHole]); the
+  /// round's end consumes the marker, so it cannot leak into a later round.
   final Set<String> _replayHoleReported = {};
 
-  /// Sessions whose replay window is currently being fetched.
-  final Set<String> _replaying = {};
+  /// Session -> replay round whose window is currently being fetched. A new
+  /// socket may take over the round while the old answer is still in flight;
+  /// the generation value lets the old finally leave the new round alone.
+  final Map<String, int> _replaying = {};
+
+  /// Round-qualified sessions whose in-flight replay was superseded by an
+  /// explicit `session.replay_gap`; their answer must not be applied.
+  final Set<String> _replayAborted = {};
+
+  String _replayRoundKey(String sessionId, int generation) =>
+      '$generation\u0000$sessionId';
 
   /// Round counter for replay windows. A window belongs to the socket that
   /// started it: [close] and every [connect] invalidate the rounds in flight, so
@@ -391,6 +431,10 @@ class WsClient {
   String? _gatewayReadyCanonical;
   JsonRpcError? _gatewayReadyFailure;
   bool _serverRequestsAdvertised = false;
+
+  /// One profile-sensitive RPC may wait briefly for this socket's greeting.
+  /// A greeting-less legacy socket must not pay that timeout per resume.
+  bool _greetingWaitAttempted = false;
 
   /// The wire profile fixed by this socket's first `gateway.ready` frame.
   ///
@@ -490,10 +534,16 @@ class WsClient {
     // This socket starts a new replay round: rounds still in flight belong to
     // the socket they were asked on, and must not dispatch into this one.
     _replayGeneration++;
+    _replayHold.clear();
+    _replayHoldOverflowed.clear();
+    _replayHoleReported.clear();
+    _replayAborted.clear();
+    _replaying.clear();
     _gatewayReadyFrame = null;
     _gatewayReadyCanonical = null;
     _gatewayReadyFailure = null;
     _serverRequestsAdvertised = false;
+    _greetingWaitAttempted = false;
     _wireProfile = _lastKnownWireProfile ?? GatewayWireProfile.legacyDashboard;
     _executionGenerations.clear();
     final readyCompleter = Completer<Map<String, dynamic>>();
@@ -754,6 +804,24 @@ class WsClient {
         }
         final event = parseGatewayEvent(params);
         if (event != null) {
+          if (event.type == 'session.replay_gap') {
+            final gapSessionId = event.sessionId;
+            if (gapSessionId != null && gapSessionId.isNotEmpty) {
+              _rememberSessionReplayEpoch(
+                gapSessionId,
+                event.data['replay_epoch'],
+              );
+              _clearReplayState(gapSessionId);
+              _abortReplayRound(gapSessionId);
+              _reportReplayHole(gapSessionId);
+              // A gap is a one-shot event, not a replay round: do not leave
+              // its marker behind to swallow a second gap on this socket.
+              _replayHoleReported.remove(
+                _replayRoundKey(gapSessionId, _replayGeneration),
+              );
+            }
+            return;
+          }
           final rawGeneration = event.data['execution_generation'];
           final eventSessionId = event.sessionId;
           if (eventSessionId != null && rawGeneration is num) {
@@ -762,7 +830,7 @@ class WsClient {
           final sessionId = event.sessionId;
           if (sessionId != null &&
               event.seq != null &&
-              _replaying.contains(sessionId)) {
+              _replaying[sessionId] == _replayGeneration) {
             // This session's replay window is still in flight: park the frame
             // so it dispatches after the replayed gap instead of advancing the
             // watermark past events that are about to be delivered.
@@ -1049,6 +1117,10 @@ class WsClient {
   /// [fetchReplay] sends as `last_seen`.
   bool _passSeqGate(StreamEvent event) {
     final sessionId = event.sessionId;
+    _rememberSessionReplayEpoch(
+      sessionId,
+      event.envelope['replay_epoch'] ?? event.data['replay_epoch'],
+    );
     final seq = event.seq;
     if (sessionId == null || sessionId.isEmpty || seq == null) return true;
     final turnId = event.turnId;
@@ -1071,12 +1143,13 @@ class WsClient {
 
   /// Park one live frame while its session's replay window is in flight.
   void _holdReplayFrame(String sessionId, StreamEvent event) {
-    final held = _replayHold.putIfAbsent(sessionId, () => <StreamEvent>[]);
+    final key = _replayRoundKey(sessionId, _replayGeneration);
+    final held = _replayHold.putIfAbsent(key, () => <StreamEvent>[]);
     if (held.length >= _maxReplayHoldPerSession) {
       // Bounded hold: the oldest frame goes. Its seq is never delivered, so the
       // flush that follows will jump it — remember the hole for the round so the
       // caller is told to re-read history instead of trusting the watermarks.
-      _replayHoldOverflowed.add(sessionId);
+      _replayHoldOverflowed.add(key);
       held.removeAt(0);
     }
     held.add(event);
@@ -1085,35 +1158,64 @@ class WsClient {
   /// Release this session's parked frames in arrival order, through the same
   /// seq gate: frames the replay window already delivered stay dropped. Reports
   /// the round's hole, if any, once the surviving frames are out.
-  void _flushReplayHold(String sessionId) {
-    final held = _replayHold.remove(sessionId);
-    final overflowed = _replayHoldOverflowed.remove(sessionId);
+  void _flushReplayHold(
+    String sessionId,
+    int generation, {
+    bool reportOverflow = true,
+  }) {
+    final key = _replayRoundKey(sessionId, generation);
+    final held = _replayHold.remove(key);
+    final overflowed = _replayHoldOverflowed.remove(key);
     if (held != null) {
       for (final event in held) {
+        if (generation != _replayGeneration) {
+          _discardReplayHold(sessionId, generation);
+          return;
+        }
         if (_passSeqGate(event)) _deliverEvent(event);
       }
     }
-    if (overflowed) _reportReplayHole(sessionId);
+    if (overflowed && reportOverflow) {
+      _reportReplayHole(sessionId, generation: generation);
+    }
     // This round is over: a later round starts from a clean slate.
-    _replayHoleReported.remove(sessionId);
+    _replayHoleReported.remove(key);
   }
 
   /// Drop this session's parked frames without dispatching or reporting them.
   /// The round that parked them belongs to a socket that has been torn down or
   /// replaced, so its frames died with it; whatever was truly missed is asked
   /// for again from the watermark they never advanced.
-  void _discardReplayHold(String sessionId) {
-    _replayHold.remove(sessionId);
-    _replayHoldOverflowed.remove(sessionId);
-    _replayHoleReported.remove(sessionId);
+  void _discardReplayHold(String sessionId, int generation) {
+    final key = _replayRoundKey(sessionId, generation);
+    _replayHold.remove(key);
+    _replayHoldOverflowed.remove(key);
+    _replayHoleReported.remove(key);
+    _replayAborted.remove(key);
+  }
+
+  /// Mark the in-flight round for [sessionId] as superseded so its answer
+  /// cannot re-dispatch a window after an explicit gap cleared the watermarks.
+  void _abortReplayRound(String sessionId) {
+    final generation = _replaying.remove(sessionId);
+    if (generation == null) return;
+    _replayAborted.add(_replayRoundKey(sessionId, generation));
+    // Frames already parked for this round are live frames received before
+    // the gap. The gap makes the replay answer unusable, not those frames:
+    // flush them now so the new watermark can continue from them. Frames
+    // arriving after this point see no barrier and dispatch normally.
+    // The gap path reports its own hole immediately; an overflow report here
+    // would make the same gap re-read history twice.
+    _flushReplayHold(sessionId, generation, reportOverflow: false);
   }
 
   /// Tell the caller this session's stream has a hole no replay covered, so
   /// history has to be re-read. At most one report per round: a truncated window
   /// reports as it is skipped, a hold overflow reports at flush, and both mean
   /// the same thing. Observer failures cannot break the replay teardown.
-  void _reportReplayHole(String sessionId) {
-    if (!_replayHoleReported.add(sessionId)) return;
+  void _reportReplayHole(String sessionId, {int? generation}) {
+    final key = _replayRoundKey(sessionId, generation ?? _replayGeneration);
+    if (!_replayHoleReported.add(key)) return;
     try {
       onReplayTruncated?.call(sessionId);
     } catch (_) {
@@ -1122,9 +1224,9 @@ class WsClient {
   }
 
   /// Record the gateway's replay epoch. A change means the gateway restarted
-  /// and reset its in-process seq counters: every held watermark then describes
-  /// a numbering that no longer exists, so drop them instead of letting a
-  /// replay believe nothing was missed.
+  /// and reset its in-process seq counters. Only sessions that have never
+  /// reported their session-local epoch need their cursors dropped: a
+  /// canonical session keeps its own numbering across a gateway restart.
   void _adoptReplayEpoch(Map<String, dynamic> readyFrame) {
     final params = readyFrame['params'];
     final payload = params is Map ? params['payload'] : null;
@@ -1134,8 +1236,16 @@ class WsClient {
     final changed = _replayEpoch != null;
     _replayEpoch = epoch;
     if (changed) {
-      _lastSeenSeq.clear();
-      _lastSeenTurnSeq.clear();
+      final sessionIds = <String>{..._lastSeenSeq.keys};
+      for (final key in _lastSeenTurnSeq.keys) {
+        final separator = key.indexOf('\u0000');
+        if (separator > 0) sessionIds.add(key.substring(0, separator));
+      }
+      for (final sessionId in sessionIds) {
+        if (!_sessionReplayEpochs.containsKey(sessionId)) {
+          _clearReplayState(sessionId);
+        }
+      }
     }
   }
 
@@ -1176,53 +1286,106 @@ class WsClient {
     final entries = List<MapEntry<String, int>>.from(_lastSeenSeq.entries);
     final pending = <Future<void>>[];
     for (final entry in entries) {
-      // Exactly one `session.events.since` per session per reconnect: a window
-      // already in flight for this session covers it, and a second one would
-      // ask for the same gap while more live frames sit parked.
-      if (!_replaying.add(entry.key)) continue;
-      pending.add(_fetchSessionReplay(entry.key, entry.value));
+      // Exactly one `session.events.since` per session per reconnect. A round
+      // left over from an older socket is superseded rather than allowed to
+      // block the new socket's catch-up.
+      if (_replaying[entry.key] == _replayGeneration) continue;
+      _replaying[entry.key] = _replayGeneration;
+      pending.add(
+        _fetchSessionReplay(
+          entry.key,
+          entry.value,
+          generation: _replayGeneration,
+        ),
+      );
     }
     if (pending.isEmpty) return;
     // A hung session must not hold another one's replay: ask in parallel.
     await Future.wait(pending);
   }
 
-  Future<void> _fetchSessionReplay(String sessionId, int lastSeen) async {
+  Future<void> _fetchSessionReplay(
+    String sessionId,
+    int lastSeen, {
+    int? generation,
+  }) async {
     // This window belongs to the round (and so to the socket) that started it.
     // [close] and the next [connect] bump the generation: a round whose
     // generation is gone must neither dispatch nor report anything, because the
     // client it would report to has moved on.
-    final replayGeneration = _replayGeneration;
+    final replayGeneration = generation ?? _replayGeneration;
+    final roundKey = _replayRoundKey(sessionId, replayGeneration);
     try {
-      final response = await send('session.events.since', <String, dynamic>{
+      final sessionEpoch = _sessionReplayEpochs[sessionId];
+      final request = <String, dynamic>{
         'session_id': sessionId,
         'last_seen': lastSeen,
-      }, timeout: _replayRequestTimeout);
+      };
+      if (sessionEpoch != null && sessionEpoch.isNotEmpty) {
+        request['replay_epoch'] = sessionEpoch;
+      }
+      final response = await send(
+        'session.events.since',
+        request,
+        timeout: _replayRequestTimeout,
+      );
       if (replayGeneration != _replayGeneration) return;
       final rawResult = response['result'];
       if (response['error'] != null || rawResult is! Map) return;
       final result = Map<String, dynamic>.from(rawResult);
-      final rawEpoch = result['epoch'];
-      final epoch = rawEpoch is String ? rawEpoch.trim() : '';
-      if (epoch.isNotEmpty) {
-        if (_replayEpoch == null) {
-          _replayEpoch = epoch;
-        } else if (epoch != _replayEpoch) {
-          // The gateway restarted while this socket was down: these seqs belong
-          // to the new numbering and the watermark we asked with to the old one.
-          // Adopt the new epoch, drop every watermark (both numbering spaces —
-          // a turn-scoped one describes the same gone process) and paint nothing.
-          _replayEpoch = epoch;
-          _lastSeenSeq.clear();
-          _lastSeenTurnSeq.clear();
+      final openRequests = result['open_requests'];
+      if (openRequests is List) {
+        // Replay answers carry prompts raised while this socket was down. They
+        // are needed before any epoch/truncation/abort early return below: a
+        // skipped gap must not also hide a human prompt.
+        deliverOpenRequests(openRequests);
+      }
+      if (_replayAborted.contains(roundKey)) return;
+      final sessionAnswerEpoch =
+          result['replay_epoch']?.toString().trim() ?? '';
+      final processAnswerEpoch = result['epoch']?.toString().trim() ?? '';
+      if (sessionAnswerEpoch.isNotEmpty) {
+        final previous = _sessionReplayEpochs[sessionId];
+        if (previous != null && previous != sessionAnswerEpoch) {
+          _clearReplayState(sessionId);
+          _sessionReplayEpochs[sessionId] = sessionAnswerEpoch;
+          _reportReplayHole(sessionId, generation: replayGeneration);
           return;
         }
+        _sessionReplayEpochs[sessionId] = sessionAnswerEpoch;
+      } else if (processAnswerEpoch.isNotEmpty &&
+          !_sessionReplayEpochs.containsKey(sessionId)) {
+        if (_replayEpoch == null) {
+          _replayEpoch = processAnswerEpoch;
+        } else if (processAnswerEpoch != _replayEpoch) {
+          // Legacy gateways number sequentially per process. A changed process
+          // epoch invalidates every legacy cursor; canonical sessions keep
+          // their own epoch and are left alone.
+          _replayEpoch = processAnswerEpoch;
+          for (final sid in List<String>.of(_lastSeenSeq.keys)) {
+            if (!_sessionReplayEpochs.containsKey(sid)) {
+              _clearReplayState(sid);
+            }
+          }
+          return;
+        }
+      }
+      if (result['snapshot_required'] == true) {
+        // The retained tail is insufficient. Drop this session's cursor (both
+        // seq spaces) and report the hole; keep the epoch so the next request
+        // is not treated as epoch-less.
+        _clearReplayState(sessionId);
+        if (sessionAnswerEpoch.isNotEmpty) {
+          _sessionReplayEpochs[sessionId] = sessionAnswerEpoch;
+        }
+        _reportReplayHole(sessionId, generation: replayGeneration);
+        return;
       }
       if (result['truncated'] == true) {
         // The ring evicted part of the gap: the retained tail has a hole
         // (missing message prefix, tool state or terminal frame), so skip the
         // whole window and let the caller re-read history instead.
-        _skipTruncatedWindow(sessionId, result);
+        _skipTruncatedWindow(sessionId, result, generation: replayGeneration);
         return;
       }
       final rawEvents = result['events'];
@@ -1231,6 +1394,7 @@ class WsClient {
         // A frame handler can close the client or replace its socket while a
         // window is being applied: the rest of that window died with it.
         if (replayGeneration != _replayGeneration) return;
+        if (_replayAborted.contains(roundKey)) return;
         if (rawEvent is! Map) continue;
         // Built exactly like a live frame, `isComplete` included, so handlers
         // cannot tell a replayed event from a streamed one.
@@ -1245,14 +1409,18 @@ class WsClient {
     } finally {
       // Frames parked for this session wait for the window above, so they flush
       // only once it has been applied (or abandoned) — never before the gap.
-      _replaying.remove(sessionId);
-      if (replayGeneration == _replayGeneration) {
-        _flushReplayHold(sessionId);
+      if (_replaying[sessionId] == replayGeneration) {
+        _replaying.remove(sessionId);
+      }
+      final aborted = _replayAborted.remove(roundKey);
+      if (!aborted && replayGeneration == _replayGeneration) {
+        _flushReplayHold(sessionId, replayGeneration);
       } else {
         // The socket this window belongs to was torn down or replaced while the
-        // answer was in flight: its parked frames died with it, and a newer
-        // round owns whatever is left to catch up on.
-        _discardReplayHold(sessionId);
+        // answer was in flight, or an explicit gap superseded it: its parked
+        // frames died with it, and a newer round owns whatever is left to catch
+        // up on.
+        _discardReplayHold(sessionId, replayGeneration);
       }
     }
   }
@@ -1260,7 +1428,11 @@ class WsClient {
   /// Advance the watermark past a truncated replay window without dispatching
   /// any of it, so the holed frames stay gone and only genuinely newer ones
   /// land. Reports the skip so the caller can re-read history.
-  void _skipTruncatedWindow(String sessionId, Map<String, dynamic> result) {
+  void _skipTruncatedWindow(
+    String sessionId,
+    Map<String, dynamic> result, {
+    int? generation,
+  }) {
     var head = _lastSeenSeq[sessionId] ?? 0;
     final latest = result['latest_seq'];
     if (latest is int && latest > head) head = latest;
@@ -1273,7 +1445,7 @@ class WsClient {
       }
     }
     _lastSeenSeq[sessionId] = head;
-    _reportReplayHole(sessionId);
+    _reportReplayHole(sessionId, generation: generation);
   }
 
   /// Dispatch a streaming event to a specific request's subscribers.
@@ -1431,6 +1603,11 @@ class WsClient {
     terminalFuture.ignore();
     late final StreamCallback listener;
     Timer? timer;
+    // A replay window can carry the previous turn's terminal frame. Ignore
+    // terminal frames until this prompt has actually been written, and ignore
+    // generations older than the one the receipt names.
+    var receiptSeen = false;
+    int? acceptedGeneration;
     final closeListenerToken = _addConnectionClosedListener(() {
       if (!completion.isCompleted) {
         completion.completeError(
@@ -1445,6 +1622,16 @@ class WsClient {
 
     listener = (event) {
       if (event.isComplete && !completion.isCompleted) {
+        if (!receiptSeen) return;
+        final rawGeneration = event.data['execution_generation'];
+        final eventGeneration = rawGeneration is num
+            ? rawGeneration.toInt()
+            : null;
+        if (acceptedGeneration != null &&
+            eventGeneration != null &&
+            eventGeneration < acceptedGeneration) {
+          return;
+        }
         if (event.type == 'error' || event.type == 'turn.error') {
           completion.completeError(
             JsonRpcError(
@@ -1491,9 +1678,11 @@ class WsClient {
         );
       }
       final receipt = response['result'];
+      receiptSeen = true;
       if (receipt is Map) {
         final rawGeneration = receipt['execution_generation'];
         if (rawGeneration is num) {
+          acceptedGeneration = rawGeneration.toInt();
           _executionGenerations[sessionId] = rawGeneration.toInt();
         }
       }
@@ -1657,6 +1846,14 @@ class WsClient {
     String sessionId, {
     String? profile,
   }) async {
+    if (_gatewayReadyFrame == null && !_greetingWaitAttempted) {
+      _greetingWaitAttempted = true;
+      try {
+        await waitForGatewayReady(timeout: const Duration(seconds: 2));
+      } catch (_) {
+        // A greeting-less legacy socket keeps the retained/default profile.
+      }
+    }
     final result = await send('session.resume', {
       'session_id': sessionId,
       // A bot's canonical chat lives in ANOTHER profile's state.db; the
@@ -1693,6 +1890,7 @@ class WsClient {
         'gateway resumed.',
       );
     }
+    _rememberSessionReplayEpoch(runtimeSessionId, payload['replay_epoch']);
     final rawInflight = payload['inflight'];
     final revision = (payload['revision'] as num?)?.toInt() ?? 0;
     final executionGeneration =
@@ -2186,13 +2384,18 @@ class WsClient {
     // already gone — a teardown is a teardown.
     _lastSeenSeq.clear();
     _lastSeenTurnSeq.clear();
+    _sessionReplayEpochs.clear();
+    _replayHold.clear();
     _replayHoldOverflowed.clear();
     _replayHoleReported.clear();
+    _replayAborted.clear();
+    _replaying.clear();
     // Rounds still in flight belong to the socket being torn down: their
     // completion must not flush parked frames into the closed client.
     _replayGeneration++;
     _wireProfile = GatewayWireProfile.legacyDashboard;
     _lastKnownWireProfile = null;
+    _greetingWaitAttempted = false;
     if (!_connected && _channel == null) return;
     final generation = _connectionGeneration;
     final channel = _channel;

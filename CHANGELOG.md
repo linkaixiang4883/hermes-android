@@ -4,6 +4,39 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.5] - 2026-12-08
+
+### Build 3014
+
+- Android versionCode base is `3014` (arm64 effective `30142`); a patch
+  release on the fork-owned 3.3 line.
+
+### Transport
+
+- Aligned session resume/replay with the gateway authority: per-session replay
+  epochs, `snapshot_required`, replay `open_requests`, resume-only rebinds,
+  one-shot `gateway.ready` greeting waits, and `session.info` fences.
+- Closed reconnect races: replay rounds are generation-scoped; a live
+  `session.replay_gap` aborts the stale answer, flushes already parked live
+  frames and reports one hole per gap. `prompt.submit` only accepts terminal
+  events after the receipt, and duplicate `open_requests` are idempotent.
+- Foreground resume and real reconnects now refresh chats while retaining the
+  10-second head poll.
+
+### UI
+
+- Hardened chat-list pagination and refresh races: head refreshes preserve
+  paged tails and local pins, full-page heads keep rows pushed beyond rank
+  100, empty pages no longer erase tail state, and a scroll-triggered
+  `loadMore` queues behind an in-flight read.
+- Project labels and titles ignore stale reads through generation guards.
+
+### Maintenance
+
+- Updated `AGENTS.md`, the project skill references and the regression
+  fixtures for the authority replay and list-refresh behavior.
+- 1949 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.4] - 2026-12-08
 
 ### Build 3013
@@ -17,17 +50,36 @@ versions prior to 1.0.7 are in the **What's new** sections of the [README](READM
   retaining the legacy dashboard transport. Webapp sign-in now carries both
   gateway-bound cookies; authority sessions use the canonical resume/create,
   prompt receipt, interrupt, rename and live-prompt contracts.
+- Project workspace moves on authority gateways use
+  `session.mutate(operation: workspace)` with the revision/generation fences;
+  the legacy `session.workspace.move` RPC is not sent.
 
 ### Chat
 
 - Server-injected `[IMPORTANT: Background process …]`, `[ASYNC … COMPLETE]`
   and `[Goal set]` rows render as compact, collapsible system-event cards
   instead of full user bubbles.
-- Removed audit-confirmed dead fields/branches and duplicate chat/attachment helpers; the release workflow now resolves the cached jni path instead of assuming `jni-1.0.0` from pub.dev and fails closed if jni is absent.
-- Background/goal system events are excluded from the prose-paging gate and markdown export; heartbeat and failed async delegations are recognized.
-- The V3 Chats menu can rename a session through `session.title`; the shared name dialog no longer depends on the retired session list.
-- Removed the production-dead `SessionListScreen`, `SpacesScreen`, `HomePane` and `home_digest` (plus their tests). The old profile selector existed only in that dead screen; profiles are now configured on the connection. Rename moved to the V3 list.
-- 1931 passing; `flutter analyze --no-pub --fatal-infos` clean.
+- Background/goal system events are excluded from the prose-paging gate and
+  markdown export; heartbeat and failed async delegations are recognized.
+- The V3 Chats menu can rename a session. Authority gateways use
+  `session.mutate` (`operation: rename`, revision fence); legacy dashboards
+  keep `session.title`. The shared name dialog no longer depends on the
+  retired session list.
+- Removed the production-dead `SessionListScreen`, `SpacesScreen`, `HomePane`
+  and `home_digest` (plus their tests). The old profile selector existed only
+  in that dead screen; profiles are now configured on the connection.
+
+### Maintenance
+
+- Removed audit-confirmed dead fields/branches and duplicate chat/attachment
+  helpers.
+- Release CI resolves the cached `jni-*` CMakeLists path instead of pinning
+  `jni-1.0.0` and fails the build when jni is absent.
+
+### Tests
+
+- 1931 passing (down from 1955 because the removed pre-V3 screens' tests went
+  with them); `flutter analyze --no-pub --fatal-infos` clean.
 
 ## [3.3.3] - 2026-12-01
 

@@ -1,4 +1,4 @@
-# Hermes Android — v3.3.4 (community fork)
+# Hermes Android — v3.3.5 (community fork)
 
 Android client for [Hermes Agent](https://hermes-agent.nousresearch.com/) — chat with your Hermes sessions from a phone or tablet over local Wi-Fi or a private Tailscale network.
 
@@ -38,7 +38,8 @@ adds:
   `/skill` invocations to the typed command instead of the full skill body.
   **3.3.3** adds a **Load more** control for older transcript pages.
   **3.3.4** adds Webapp/session-authority transport, system-event cards, and
-  session renaming, and removes the retired pre-V3 screens.
+  session renaming, and removes the retired pre-V3 screens. **3.3.5** hardens
+  session resume/replay and chat-list refresh under reconnects.
 - Independent Android `versionCode` releases with a fork-owned `versionName`
   after the upstream-aligned `3.2.8`. Upstream is ported feature by feature;
   this fork does not merge the upstream tree wholesale.
@@ -60,7 +61,7 @@ upstream remains the canonical project for new features.
 
 ## Current release
 
-- Version: **3.3.4** (build 3013), a patch release on the fork-owned 3.3 line;
+- Version: **3.3.5** (build 3014), a patch release on the fork-owned 3.3 line;
   upstream snapshot remains `v3.2.8` (`aec3041`).
 - Package: `com.hermesagent.hermes_android` (debug builds use the `.dev` suffix).
 - Recommended APK for modern phones: ARM64 build from the local release
@@ -70,7 +71,7 @@ upstream remains the canonical project for new features.
   signed with upstream's production release key. Verify the certificate before
   installing if that distinction matters to you.
 - **Switching from upstream:** upstream `v3.2.8` packages use base `3036`
-  (arm64 `30362`), which is higher than this fork's `3013`/`30132` and is
+  (arm64 `30362`), which is higher than this fork's `3014`/`30142` and is
   signed with a different key. Uninstall the upstream build before installing
   a fork APK; an in-place downgrade is rejected by Android.
 - Upstream's own releases remain available from the
@@ -84,6 +85,11 @@ upstream remains the canonical project for new features.
 > bubbles. It also removes audit-confirmed dead chat/UI branches and duplicate
 > helpers, adds session rename to the V3 Chats menu, and removes the retired
 > pre-V3 session list/Home/Spaces screens.
+
+> **3.3.5:** fixes races in session resume/replay, reconnects and chat-list
+> refresh. Replayed live frames are no longer dropped after a gap, prompt
+> completion waits for the submit receipt, and head refreshes preserve paged
+> chats and local pins.
 
 ## Built-in plugin: User todo
 
@@ -131,13 +137,13 @@ project filtering and paged loading.
 
 ### Gateway transport compatibility
 
-Stock Hermes Agent releases do not currently advertise the experimental
-`capabilities.turn_recovery` contract in `gateway.ready`. Against those releases,
-the app intentionally uses the legacy Desktop Gateway transport and displays
-**Background recovery unavailable — legacy transport**. If a legacy turn finishes
-while Android is backgrounded, the app re-syncs that session's server-side
-history on resume. The durable exactly-once recovery path activates only when a
-gateway explicitly advertises the compatible recovery contract.
+The wire profile is selected from `gateway.ready.payload.session_authority`:
+present and true selects the authority profile; missing or false selects the
+legacy dashboard profile. It is not inferred from the port. Missing
+`capabilities.turn_recovery` only disables the durable exactly-once recovery
+path; the app still uses the authority transport when the gateway advertises
+`session_authority` and re-syncs session history on resume. The background-
+recovery banner describes recovery capability, not transport fallback.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete `.33` change list and
 [docs/HERMESAPK_DEVELOPMENT_LOG.md](docs/HERMESAPK_DEVELOPMENT_LOG.md) for the
@@ -145,9 +151,10 @@ sanitized implementation and validation record.
 
 ## What's new in v2.1.33
 
-- **Fork-aligned update check** — the app can check this fork's GitHub releases
-  on launch (throttled, skippable) or from Settings → About. The feed is our
-  fork, never the stock upstream v3 stream.
+- **Fork-aligned update check** — Settings → About can check the fork's release
+  feed. Launch checks are off by default; enable them explicitly. This
+  repository distributes local `release-apks/` packages and does not publish
+  GitHub Releases, so an unavailable release feed is expected.
 - **Compact chat density** — Settings → Appearance can switch between
   Comfortable and Compact bubbles. Compact removes the visible You/Hermes
   labels, tightens bubble geometry, and keeps the speaker announced to screen
@@ -381,15 +388,16 @@ v2.0.0 merges the community Remote Gateway edition from
 ## Features
 
 > The `8642`-specific bullets below describe the legacy API-key path. The
-> recommended `9119` Desktop Gateway provides chat, sessions, approvals, and
-> attachments over `/api/ws`; the same dashboard also powers the drawer screens.
+> recommended gateway **Webapp listener** (default `9120`, configurable `9119`)
+> provides chat, sessions, approvals, and attachments over `/api/ws`; it also
+> powers the dashboard-backed screens.
 
 - **Hermes chat on Android** — browse sessions, create new chats, and send prompts to your Hermes Agent.
-- **Streaming responses** — on the legacy `8642` path, chat uses the Hermes Gateway OpenAI-compatible streaming endpoint `POST /v1/chat/completions`; the `9119` Desktop Gateway streams over `/api/ws`. Tokens appear in real-time with smooth auto-scroll.
+- **Streaming responses** — on the legacy `8642` path, chat uses the Hermes Gateway OpenAI-compatible streaming endpoint `POST /v1/chat/completions`; the Webapp listener streams over `/api/ws`. Tokens appear in real-time with smooth auto-scroll.
 - **Messaging-style UI** — dark/light/system themes, gold Hermes accent color (`#D4AF37`), markdown rendering, relative timestamps, and responsive phone/tablet layouts.
 - **Gold/black Hermes branding** — distinctive gold accent on black background, custom app icon with mipmap densities, agent messages use grey bubbles.
 - **Gateway API integration** — on the legacy `8642` path, sessions and chat run through the Hermes Gateway API Server, with HTTP and HTTPS endpoints supported. Reverse-proxy deployments can set a gateway path prefix that is applied before `/api` and `/v1` routes.
-- **Dashboard integrations** — Memory, Cron Jobs, Skills, and Settings screens use the Hermes dashboard API (default port `9119`, configurable per connection) on the same host. Works with password-protected dashboards, open dashboards on older builds, and proxied dashboards where auth is injected upstream.
+- **Dashboard integrations** — Memory, Cron Jobs, Skills, and Settings screens use the Hermes dashboard API exposed by the Webapp listener (default port `9120`, configurable per connection; legacy dashboard `9119`) on the same host. Works with password-protected dashboards and proxied dashboards where auth is injected upstream.
 - **Model settings** — view and change the configured Hermes model where the dashboard exposes model settings.
 - **Cron management** — list, trigger, pause/resume, create, edit, and delete scheduled Hermes cron jobs.
 - **Skills browser** — view available Hermes skills with descriptions and trigger conditions.
@@ -427,21 +435,23 @@ v2.0.0 merges the community Remote Gateway edition from
 
 | Mode | Port | Auth | Notes |
 | --- | --- | --- | --- |
-| **Desktop Gateway (recommended)** | `9119` (`hermes dashboard`) | dashboard auth, if configured | Full app: sessions, streaming, approvals, clarify, attachments. New connections do not need an API key. |
-| **Legacy API Server** | `8642` | `API_SERVER_KEY` | Chat/session fallback; one image per message, no multi-select. |
+| **Hermes Webapp listener (recommended)** | `9120` (configurable `9119`) | Dashboard sign-in when required | Full app, including `session_authority`: sessions, streaming, approvals, clarify, attachments. New connections do not need an API key. |
+| **Legacy dashboard** | `9119` when running standalone `hermes dashboard` | Dashboard auth, if configured | Compatibility transport only; `session_authority` is absent. |
+| **Legacy API Server (deprecated)** | `8642` | `API_SERVER_KEY` | Compatibility only; one image per message, no multi-select. Do not create new deployments. |
 
-The walkthrough below uses the legacy `8642` API-key path. To use the
-recommended `9119` path, open the same **+** dialog with the dashboard host and
-port, and leave **API Key** blank; the app connects to the dashboard's
-`/api/ws` Desktop Gateway.
+The walkthrough below uses the legacy `8642` API-key path for compatibility.
+For the recommended Webapp listener, start the gateway with
+`webapp.enabled=true` and connect to its host/port (default `9120`); leave
+**API Key** blank.
 
 ### Prerequisites
 
-- Android device or emulator (Android 8+).
+- Android device or emulator (Android 7.0+, API 24).
 - Hermes Agent installed on the host machine.
-- A reachable transport: the Hermes dashboard on `9119` (recommended), or the
-  Gateway API Server on `8642` with `API_SERVER_KEY` for legacy connections.
-- Dashboard access for the recommended `9119` path; it also powers
+- A reachable transport: the gateway **Webapp listener** (recommended;
+  default `9120`, configurable `9119`), or the deprecated Gateway API Server
+  on `8642` with `API_SERVER_KEY` for legacy connections.
+- Dashboard access for the Webapp listener; it also powers
   Memory/Cron/Skills/Settings.
 
 Hermes Agent docs: <https://hermes-agent.nousresearch.com/docs>
@@ -454,7 +464,7 @@ packages under `release-apks/`, not GitHub Releases.
 For most Android phones, install the ARM64 APK:
 
 ```bash
-adb install Hermes-Android-2.0.1-arm64-release.apk
+adb install release-apks/hermes-android-3.3.5-3014-arm64-v8a.apk
 ```
 
 If sideloading directly on Android, enable **Install unknown apps** for your browser or file manager, then open the downloaded APK.
@@ -469,27 +479,30 @@ Use your normal Hermes gateway/API-server startup command and confirm:
 - port is usually `8642`
 - `API_SERVER_KEY` is available in `~/.hermes/.env`
 
-### 2. Start the dashboard (recommended transport, also drawer features)
+### 2. Start the Webapp listener (recommended transport)
 
-The dashboard on port `9119` is the recommended Desktop Gateway transport and
-also powers Memory, Cron Jobs, Skills, and Settings.
-
-Open dashboard (no login):
+The gateway Webapp listener is the current Desktop Gateway transport. It uses
+the gateway's Webapp port (default `9120`; it may be configured to `9119`) and
+also hosts the dashboard screens (Memory, Cron Jobs, Skills, Settings). The
+standalone `hermes dashboard` command remains only for legacy compatibility.
 
 ```bash
-hermes dashboard --insecure --host 0.0.0.0 --tui --port 9119
+hermes config set webapp.enabled true
+hermes gateway restart
+hermes webapp --status
 ```
 
-> Newer Hermes builds require an authentication provider before a dashboard can
-> bind to a non-loopback address; `--insecure` only works on older builds. If
-> the app receives a `401` / `no_cookie` response, configure dashboard auth and
-> enter the credentials in the app's dashboard settings.
+`hermes webapp` prints the URL and port. If you must bind a non-loopback host,
+configure `webapp.host` according to the Hermes Webapp documentation; do not
+use the deprecated `hermes dashboard --insecure` path for a new deployment.
 
-Password-protected dashboard (recommended on shared networks) — start it with a
-basic-auth provider instead of `--insecure`, then enter the username/password in
-the app's **Dashboard / Proxy Settings** dialog (see [Dashboard access](#4-optional-configure-dashboard-access)).
+> The app identifies the wire profile from `gateway.ready`'s
+> `session_authority` flag, not from the port. A Webapp listener can occupy
+> either `9120` or `9119`; a standalone dashboard has no `session_authority`.
 
-> `--host 0.0.0.0` is required when connecting from another device. A localhost-only dashboard cannot be reached from Android.
+Password-protected Webapp (recommended on shared networks) — configure the
+gateway's dashboard auth, then enter the username/password in the app's
+**Dashboard / Proxy Settings** dialog (see [Dashboard access](#4-optional-configure-dashboard-access)).
 
 ### 3. Connect the app (legacy API-key walkthrough)
 
@@ -511,17 +524,16 @@ the app's **Dashboard / Proxy Settings** dialog (see [Dashboard access](#4-optio
    - **Host:** the host IP, e.g. `192.168.1.50`
    - **Port:** `8642`
    - **API Key:** `API_SERVER_KEY` from the Hermes machine
-   - **Recommended alternative:** for the `9119` Desktop Gateway, use the
-     dashboard port and leave **API Key** blank.
+   - **Recommended alternative:** for the gateway Webapp listener, use its port
+     (default `9120`, possibly `9119`) and leave **API Key** blank.
 6. If your deployment is behind a reverse proxy path, expand **Custom proxy and dashboard details** and set the gateway/dashboard prefixes there. Do not put URL paths in the Host field; the Host field is just the scheme, hostname, and optional port.
 7. Tap the saved connection to browse sessions.
 8. Tap a session to start chatting, or create a new one.
 
 ### 4. Optional: configure dashboard access
 
-The drawer screens (Memory, Cron Jobs, Skills, Settings) talk to the Hermes
-dashboard, which can run on a different port from the Gateway API Server and may
-be password-protected. Configure it per connection — either while adding the
+The dashboard-backed screens (Memory, Cron Jobs, Skills, Settings) use the
+Webapp listener’s dashboard API; it may be password-protected. Configure it per connection — either while adding the
 connection (expand **Custom proxy and dashboard details** in the Add Connection dialog) or
 afterwards:
 
@@ -534,9 +546,8 @@ afterwards:
    - **Dashboard behind proxy** — enable this when the proxy injects dashboard
      authentication and the app should not fetch a dashboard SPA token or log in
      with username/password.
-   - **Dashboard Port** — leave blank to use the default (`9119` for HTTP, or the
-     same external port for HTTPS deployments), or set an explicit port if your
-     dashboard is exposed elsewhere.
+   - **Dashboard Port** — leave blank to use the Webapp listener's port (default
+     `9120`; it can be `9119`), or set an explicit port if your deployment differs.
    - **Username / Password** — only for a password-protected dashboard. Leave
      both blank for an open (`--insecure`) dashboard.
    - **Hermes profile** — only when the dashboard is a *machine-level* one
@@ -549,9 +560,12 @@ afterwards:
 3. Tap **Save**. The app validates the settings against the dashboard before
    storing them.
 
-When credentials are set, the app authenticates via the dashboard's
-`/auth/password-login` flow and reuses the returned session cookie — the same
-mechanism the Hermes desktop client uses.
+When credentials are set, the app posts
+`{"provider":"basic","username":...,"password":...}` to
+`/auth/password-login`. Webapp may return two gateway-bound cookies,
+`hermes_session_at_<gateway>` and `hermes_webapp_signin_<gateway>`; the app
+keeps and re-sends both. Missing the sign-in binding produces `401 signed_out`;
+repeated failed logins can trigger the server's rate limit.
 
 ## Connect remotely with Tailscale
 
@@ -598,14 +612,17 @@ In the Android app connection dialog:
 - **Port:** `8642`
 - **API Key:** `API_SERVER_KEY`
 
-For the recommended `9119` Desktop Gateway, use the same Tailscale host with the dashboard port and leave **API Key** blank.
+For the recommended Webapp listener, use the same Tailscale host with its port
+(default `9120`, possibly `9119`) and leave **API Key** blank.
 
-If using Memory/Cron/Skills/Settings remotely, keep the dashboard reachable on the same Tailscale host at port `9119`.
+If using Memory/Cron/Skills/Settings remotely, keep the Webapp listener
+reachable on the same Tailscale host; its port is the connection port, not a
+separate `9119` requirement.
 
 ## Connect over HTTPS
 
-> The examples below describe the legacy `8642` API-key path. The `9119`
-> Desktop Gateway uses the same HTTPS host with the dashboard port.
+> The examples below describe the legacy `8642` API-key path. The Webapp
+> listener uses the same HTTPS host with its gateway/Webapp port.
 
 For hosted/reverse-proxy deployments (e.g., Hugging Face Spaces, VPS with nginx/Caddy), enter the full HTTPS URL in the **Host** field:
 
@@ -617,7 +634,9 @@ If no port is included, the app uses port `443`. If your HTTPS service uses a cu
 
 Leave the **Port** field blank and the app infers the scheme default — `443` for HTTPS, `8642` for HTTP. A value typed into **Port** is always used as-is, including `8642` over HTTPS (for example a `tailscale serve` endpoint that terminates TLS on the API-server port). A port inside the Host URL (`https://host.example.com:8443`) takes precedence over the Port field.
 
-For HTTPS connections, dashboard drawer screens use the same external HTTPS port. On the legacy path, local HTTP/LAN chat uses port `8642` and dashboard screens use port `9119`; the recommended `9119` Desktop Gateway uses one dashboard connection for both.
+For HTTPS connections, dashboard screens use the same external HTTPS port. On
+the legacy path, local HTTP/LAN chat uses port `8642` and dashboard screens use
+the legacy dashboard port; the Webapp listener uses one connection for both.
 
 ### Reverse-proxy paths
 
@@ -647,18 +666,20 @@ dashboard routes such as
 
 ```text
 Android app (Flutter)
-├─ Hermes dashboard, port 9119 (primary Desktop Gateway)
-│  ├─ /api/ws  (JSON-RPC: sessions, prompts, approvals, clarify)
+├─ Hermes gateway Webapp listener (primary; default 9120, configurable 9119)
+│  ├─ /api/ws  (JSON-RPC; gateway.ready.session_authority=true)
 │  └─ /api/*   (sessions, messages, projects, cron, model, memory)
-└─ Hermes Gateway API Server, port 8642 (legacy API-key mode)
+├─ Legacy standalone dashboard (compatibility; 9119 when present)
+│  └─ /api/ws  (legacy payloads; no session_authority)
+└─ Hermes Gateway API Server, 8642 (deprecated compatibility only)
    ├─ GET /api/sessions
    ├─ GET /api/sessions/{id}/messages
    └─ POST /v1/chat/completions  (SSE streaming)
 ```
 
-The `9119` Desktop Gateway is this fork's primary transport; the `8642` API
-server is retained for legacy API-key connections. HTTPS reverse proxies can
-front either path.
+The Webapp listener is this fork's primary transport; standalone dashboard and
+the `8642` API server are compatibility paths. HTTPS reverse proxies can front
+either listener.
 
 ## Using the app
 
@@ -707,25 +728,20 @@ Spoken replies require Google Text-to-Speech to be installed and configured on y
 - **Hermes speaks quietly or too fast** — Adjust speech rate and volume in Settings → Accessibility → Text-to-speech output.
 - **Recognition is inaccurate** — Speak clearly, reduce background noise, and check that the device's system language includes English.
 
-### Session list
+### Chats
 
-- Browse all Hermes sessions.
+- Browse sessions in the V3 **Chats** destination.
 - Tap a session to open its chat.
-- Use a chat's **⋮** menu to **Pin on this device** or **Unpin on this device**.
-  Pinned chats appear first in the Workspace Chats browser and the classic
-  session list. Filters and search still apply, and the pin is only stored in
-  the Android app, not synced to the Hermes server.
-- Pull to refresh the session list.
-- Create a new session from the session list header.
+- Use a chat's **⋮** menu to pin/unpin it on this device, rename it, or archive it.
+  Pinned chats appear first; pins are stored in the Android app, not synced to
+  the Hermes server.
+- Pull to refresh; use **新** to create a Quick Chat or project chat.
 
-### Navigation drawer (☰)
+### More
 
-Access these dashboard-powered screens:
-
-- **Memory** — View conversation memory across sessions. Shows stored facts, preferences, and project context.
-- **Cron Jobs** — List all scheduled cron jobs. Trigger, pause/resume, create, edit, or delete jobs.
-- **Skills** — Browse available Hermes skills with descriptions and trigger conditions.
-- **Settings** — View and change the configured Hermes model, theme preference, and verbose mode.
+The V3 **More** destination contains Memory, Cron Jobs, Skills, Settings, User
+todo (when enabled), and other dashboard-powered screens. V3 has no navigation
+drawer or classic session list.
 
 ### Theme
 
@@ -748,14 +764,16 @@ The Cron Jobs screen supports full CRUD:
 ```bash
 cd hermes-android
 flutter pub get
-flutter analyze
-flutter test
+env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy   NO_PROXY=127.0.0.1,localhost,::1   flutter analyze --no-pub --fatal-infos
+env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy   NO_PROXY=127.0.0.1,localhost,::1   flutter test --no-pub
+flutter test --no-pub test/<file>_test.dart  # focused test
 flutter devices          # pick a device id
 flutter run -d <device-id>
 ```
 
 On hosts with an HTTP proxy, clear `HTTP_PROXY` / `HTTPS_PROXY` for
 `flutter test` so the loopback WebSocket fixtures are not intercepted.
+The analyze command intentionally uses `--no-pub --fatal-infos` to match CI.
 
 ## Build release APKs
 
@@ -771,7 +789,7 @@ cp build/app/outputs/flutter-apk/app-*-release.apk release-apks/
 block in `android/app/build.gradle.kts` derives per-ABI codes as
 `base * 10 + ABI code` (armeabi-v7a = 1, arm64-v8a = 2, x86_64 = 3), so the
 codes stay ordered armeabi-v7a < arm64-v8a < x86_64 as fdroiddata requires.
-For v3.3.4, base `3013` therefore produces codes `30131`/`30132`/`30133`.
+For v3.3.5, base `3014` therefore produces codes `30141`/`30142`/`30143`.
 CI reads the completed arm64 APK with `aapt` and fails if that relationship
 drifts. Release-floor checks continue to apply to the base value and must not
 be weakened to rely on the ABI code.
@@ -784,8 +802,18 @@ build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
 build/app/outputs/flutter-apk/app-x86_64-release.apk
 ```
 
-These Gradle outputs are **unsigned**; sign them with your own keystore before
-distributing.
+These Gradle outputs are unsigned. The fork's local test packages are signed
+with the Android debug keystore; a production package must use the matching
+private keystore so in-place upgrades keep working. For the local test-signing
+flow:
+
+```bash
+apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android \
+  --key-pass pass:android --ks-key-alias androiddebugkey \
+  --out release-apks/hermes-android-3.3.5-3014-arm64-v8a.apk \
+  build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+apksigner verify --print-certs release-apks/hermes-android-3.3.5-3014-arm64-v8a.apk
+```
 
 ## Release checklist
 
@@ -793,18 +821,27 @@ Every release PR must complete [`CODE_QUALITY_CHECKLIST.md`](CODE_QUALITY_CHECKL
 
 Minimum release flow:
 
-1. Update `pubspec.yaml` version.
+1. Update `pubspec.yaml`, both workflow `REQUIRED_BASE_VERSION_CODE` values,
+   `test/release_identity_test.dart`, `README.md`, and `CHANGELOG.md` together.
+   Only bump on the `V3` release merge; `V3-dev` must not carry the bump.
 2. Complete `CODE_QUALITY_CHECKLIST.md` and record any exceptions in the release PR.
-3. Build split release APKs.
-4. Tag the release; use a build-qualified tag when re-releasing the same versionName, e.g. `v3.2.8-3008` for a later build of `v3.2.8`.
-5. Copy the signed split APKs into `release-apks/` and deliver the ARM64 package.
-6. Do not create a GitHub Release; this fork distributes local release packages only.
+3. From a clean `V3` release commit, build split release APKs.
+4. Sign with the matching keystore; verify `aapt2 dump badging` and
+   `apksigner verify --print-certs` before delivery.
+5. Tag the release on `V3`; use a build-qualified tag when re-releasing the same versionName.
+6. Copy the signed split APKs into `release-apks/` and deliver the ARM64 package.
+7. Do not create a GitHub Release; this fork distributes local release packages only.
 
 ## Troubleshooting
 
-### I can see sessions but dashboard drawer screens fail
+### I can see sessions but dashboard screens fail
 
-Chat/session features use port `8642` on the legacy API-key path; the recommended `9119` Desktop Gateway uses `/api/ws` for the same features. Memory, Cron Jobs, Skills, and Settings use the dashboard on port `9119`. Start the dashboard with `--host 0.0.0.0` and make sure port `9119` is reachable over Wi-Fi or Tailscale.
+The recommended path is the gateway Webapp listener (default `9120`, possibly
+`9119`); it serves `/api/ws` and the dashboard screens. The deprecated `8642`
+API server only covers legacy chat/session calls. Confirm the Webapp listener
+is enabled (`webapp.enabled=true`), bound to a reachable host, and that its
+port is reachable over Wi-Fi or Tailscale; a port alone does not identify the
+wire profile.
 
 ### Chat fails with an auth error
 
@@ -825,11 +862,11 @@ Check that the Android connection's API key matches `API_SERVER_KEY` from the He
 
 ### Dashboard screens show empty or error
 
-- Verify the dashboard is running with `--host 0.0.0.0` (an open dashboard also needs `--insecure`).
+- Verify the Webapp listener is enabled (`webapp.enabled=true`) and bound to a reachable host. The deprecated standalone dashboard is not the default target.
 - If the dashboard is password-protected, set the username/password under **⋮ → Dashboard / Proxy Settings** (or **Custom proxy and dashboard details** when adding the connection). A 401 here means the credentials are wrong.
 - If the dashboard sits behind a reverse-proxy path, set **Dashboard path prefix**. If the proxy injects dashboard auth, enable **Dashboard behind proxy** so the app sends clean requests.
-- Check the dashboard port matches the connection (default `9119` for local/Tailscale, same HTTPS port for hosted; override it in Dashboard / Proxy Settings if needed).
-- The dashboard must be on the same host as the Gateway API Server for the app's drawer to reach it.
+- Check the Webapp port matches the connection (default `9120`, possibly `9119`, or the same external HTTPS port; override it in Dashboard / Proxy Settings if needed).
+- The Webapp listener must be on the same host as the gateway for the app's dashboard screens to reach it.
 
 ### Voice dictation or spoken replies aren't working
 
@@ -862,15 +899,15 @@ For hosted paths such as `https://your-hermes-host.example.com/profile/peter`, e
 
 ```text
 lib/
-├── main.dart                          # App shell, saved connections, navigation drawer
+├── main.dart                          # App shell, saved connections, V3 destinations
 ├── core/
 │   ├── models/
 │   │   ├── attachment_draft.dart       # File-backed image/file composer model
 │   │   ├── connection.dart             # SavedConnection model and host normalization
 │   │   └── session.dart                # Session model
 │   ├── screens/
-│   │   ├── session_list_screen.dart   # Session browser
-│   │   ├── chat_screen.dart           # Chat with SSE streaming
+│   │   ├── workspace_sessions_screen.dart # V3 Chats list, rename/archive menu
+│   │   ├── chat_screen.dart           # Chat and live gateway streaming
 │   │   ├── settings_screen.dart       # Model/theme/app settings
 │   │   ├── memory_screen.dart         # Memory viewer
 │   │   ├── skills_screen.dart         # Skills browser
@@ -878,13 +915,39 @@ lib/
 │   ├── services/
 │   │   ├── attachment_draft_service.dart # Cache, sanitization, limits, upload order
 │   │   ├── connection_manager.dart    # Saved connections, Gateway API, Dashboard API
-│   │   └── ws_client.dart             # JSON-RPC WebSocket client for future dashboard/TUI use
+│   │   └── ws_client.dart             # Desktop Gateway JSON-RPC client; wire-profile, resume/prompt/interrupt
 │   └── utils/
 │       └── responsive.dart            # Phone/tablet breakpoints
 └── assets/
     └── icon/
         └── icon.png                   # App icon source
 ```
+
+### Wire profiles (Webapp authority vs legacy dashboard)
+
+The app selects the wire profile from the `gateway.ready` payload: a true
+`params.payload.session_authority` selects the authority profile; a missing or
+false value selects the legacy dashboard profile. The port is not the identity.
+
+This repository does not ship an OpenAPI/Swagger spec: the gateway contract is
+JSON-RPC over `/api/ws`, not a REST-only API. The table below records the wire
+profile differences that matter to a third-party client.
+
+| Concern | Authority (Webapp) | Legacy dashboard |
+| --- | --- | --- |
+| Unknown `session.resume` | `4001 not_found` | `4007` / session not found |
+| `session.resume` image field | omit `inline_images` | `inline_images` accepted |
+| New session | `session.create` with `request_id` | legacy create fields, including `idempotency_key` |
+| Submit | `prompt.submit` with `submission_id` | legacy prompt payload |
+| Stop | `session.interrupt` with the latest `execution_generation` | no generation fence |
+| Rename | `session.mutate` with `operation: rename`, `expected_revision` | `session.title` |
+| Live approval/clarify | `prompt_id` + `execution_generation`; four-field responder | server-request path |
+| Project move | `session.mutate` with `operation: workspace`, `expected_revision`, `expected_generation` | `session.workspace.move` |
+
+Webapp sign-in returns `hermes_session_at_<gateway>` and
+`hermes_webapp_signin_<gateway>`; both cookies must be sent. The app retains the
+legacy dashboard payloads for compatibility. Implementation-level details live
+in `AGENTS.md` §5.3 and the project skill `hermes-android-client`.
 
 ## Credits
 

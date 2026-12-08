@@ -10,6 +10,7 @@ import 'package:hermes_android/core/screens/workspace_screen.dart';
 import 'package:hermes_android/core/screens/workspace_sessions_screen.dart';
 import 'package:hermes_android/core/services/android_share_intent_service.dart';
 import 'package:hermes_android/core/services/chat_space_store.dart';
+import 'package:hermes_android/core/services/desktop_gateway_client.dart';
 import 'package:hermes_android/core/services/gateway_turn_application_controller.dart';
 import 'package:hermes_android/core/services/gateway_turn_coordinator.dart';
 import 'package:hermes_android/core/services/projects_gateway_client.dart';
@@ -251,6 +252,23 @@ class _ControllableTurnSession extends InertTurnApplicationSession {
 }
 
 void main() {
+  test('only a reconnect after a drop reloads the session list', () {
+    expect(
+      shouldReloadSessionsForConnection(
+        previous: DesktopConnectionState.connected,
+        next: DesktopConnectionState.connected,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldReloadSessionsForConnection(
+        previous: DesktopConnectionState.disconnected,
+        next: DesktopConnectionState.connected,
+      ),
+      isTrue,
+    );
+  });
+
   late AppLocalizations l10n;
 
   setUpAll(() async {
@@ -626,7 +644,6 @@ void main() {
     expect(find.text(l10n.inbox_is_clear), findsOneWidget);
   });
 
-
   testWidgets('Home search opens the focused global Chats search', (
     tester,
   ) async {
@@ -652,7 +669,6 @@ void main() {
       isTrue,
     );
   });
-
 
   testWidgets('opening a Home row reports the session to the host', (
     tester,
@@ -726,7 +742,6 @@ void main() {
     expect(built, isEmpty);
     expect(find.text('chat'), findsNothing);
   });
-
 
   testWidgets('the default chat route carries the session and connection', (
     tester,
@@ -1072,13 +1087,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('turn signals feed the Home digest', () {
-
-
-
-
-
-  });
+  group('turn signals feed the Home digest', () {});
 
   group('the global New button', () {
     testWidgets('is offered on Home and Chats', (tester) async {

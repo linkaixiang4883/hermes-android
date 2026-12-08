@@ -47,76 +47,76 @@ const _mobileSessionId = 'mob-1';
 const _runtimeSessionId = 'gw-runtime-1';
 const _storedSessionId = 'stored-1';
 
-/// Server-process identity advertised in `gateway.ready` and in every
-/// `session.events.since` answer. Constant across the reconnect, so adopting
-/// it must NOT drop the watermarks.
-const _replayEpoch = 'epoch-1';
+/// Process identity advertised in `gateway.ready`.
+const _processEpoch = 'proc-1';
+
+/// Session-local identity carried by the resume snapshot, live frames and the
+/// replay answer. Distinct from [_processEpoch] on purpose.
+const _sessionEpoch = 'sess-1';
 
 void main() {
-  test(
-    'a reconnect keeps the replay watermark and asks session.events.since '
-    'for the missed frames',
-    () async {
-      final gateway = await _ReconnectFakeGateway.start();
-      addTearDown(gateway.stop);
-      final client = DesktopGatewayClient.fromConnection(
-        _connection(gateway.baseUrl),
-      );
-      addTearDown(client.close);
-      final delivered = <String>[];
-      client.addAsyncEventListener((mobileSessionId, event) {
-        delivered.add('$mobileSessionId#${event.seq}');
-      });
+  test('a reconnect keeps the replay watermark and asks session.events.since '
+      'for the missed frames', () async {
+    final gateway = await _ReconnectFakeGateway.start();
+    addTearDown(gateway.stop);
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(client.close);
+    final delivered = <String>[];
+    client.addAsyncEventListener((mobileSessionId, event) {
+      delivered.add('$mobileSessionId#${event.seq}');
+    });
 
-      await client.ensureSession(_mobileSessionId);
-      expect(gateway.connectionCount, 1);
+    await client.ensureSession(_mobileSessionId);
+    expect(gateway.connectionCount, 1);
 
-      // Three frames streamed on the live socket. They move this client's
-      // per-session watermark to 3 — that one number is the whole point.
-      for (final seq in <int>[1, 2, 3]) {
-        await gateway.sendEvent(seq: seq, text: 'live-$seq');
-      }
-      // Delivered through the DesktopGatewayClient bridge, so the watermark
-      // was really advanced by the frames the user would have seen.
-      await _waitFor(() => delivered.length == 3);
-      expect(delivered, <String>[
-        '$_mobileSessionId#1',
-        '$_mobileSessionId#2',
-        '$_mobileSessionId#3',
-      ]);
+    // Three frames streamed on the live socket. They move this client's
+    // per-session watermark to 3 — that one number is the whole point.
+    for (final seq in <int>[1, 2, 3]) {
+      await gateway.sendEvent(seq: seq, text: 'live-$seq');
+    }
+    // Delivered through the DesktopGatewayClient bridge, so the watermark
+    // was really advanced by the frames the user would have seen.
+    await _waitFor(() => delivered.length == 3);
+    expect(delivered, <String>[
+      '$_mobileSessionId#1',
+      '$_mobileSessionId#2',
+      '$_mobileSessionId#3',
+    ]);
 
-      // The gateway (or the network) drops the socket.
-      await gateway.dropSocket();
+    // The gateway (or the network) drops the socket.
+    await gateway.dropSocket();
 
-      // The client reopens on its own — first backoff hop is 2s.
-      await _waitFor(
-        () => gateway.connectionCount >= 2,
-        timeout: const Duration(seconds: 20),
-      );
+    // The client reopens on its own — first backoff hop is 2s.
+    await _waitFor(
+      () => gateway.connectionCount >= 2,
+      timeout: const Duration(seconds: 20),
+    );
 
-      // ...and the reopened socket asks for exactly the frames it missed.
-      // A reconnect that swapped in a new WsClient would never send this:
-      // its watermark map starts empty, so the fetch has nothing to name.
-      await _waitFor(
-        () => gateway.replayRequests.isNotEmpty,
-        timeout: const Duration(seconds: 20),
-        describe: () =>
-            'sockets opened: ${gateway.connectionCount}, '
-            'replay requests: ${gateway.replayRequests.length}',
-      );
+    // ...and the reopened socket asks for exactly the frames it missed.
+    // A reconnect that swapped in a new WsClient would never send this:
+    // its watermark map starts empty, so the fetch has nothing to name.
+    await _waitFor(
+      () => gateway.replayRequests.isNotEmpty,
+      timeout: const Duration(seconds: 20),
+      describe: () =>
+          'sockets opened: ${gateway.connectionCount}, '
+          'replay requests: ${gateway.replayRequests.length}',
+    );
 
-      for (final replay in gateway.replayRequests) {
-        expect(replay.connection, 2, reason: 'asked on the reopened socket');
-        expect(replay.params['session_id'], _runtimeSessionId);
-        expect(replay.params['last_seen'], 3, reason: 'watermark survived');
-      }
+    for (final replay in gateway.replayRequests) {
+      expect(replay.connection, 2, reason: 'asked on the reopened socket');
+      expect(replay.params['session_id'], _runtimeSessionId);
+      expect(replay.params['last_seen'], 3, reason: 'watermark survived');
+      expect(replay.params['replay_epoch'], _sessionEpoch);
+    }
 
-      // The single-use ticket is consumed by the first upgrade: a reconnect
-      // that reused it would never get a socket at all (the fixture rejects a
-      // replayed ticket), and the fresh one must be the one it dialled with.
-      expect(gateway.socketTickets, <String>['TICKET-1', 'TICKET-2']);
-    },
-  );
+    // The single-use ticket is consumed by the first upgrade: a reconnect
+    // that reused it would never get a socket at all (the fixture rejects a
+    // replayed ticket), and the fresh one must be the one it dialled with.
+    expect(gateway.socketTickets, <String>['TICKET-1', 'TICKET-2']);
+  });
 }
 
 SavedConnection _connection(String baseUrl) => SavedConnection(
@@ -236,7 +236,8 @@ class _ReconnectFakeGateway {
     _sockets.add(socket);
     connectionCount++;
     socketTickets.add(ticket);
-    _safeAdd(socket,
+    _safeAdd(
+      socket,
       jsonEncode(<String, dynamic>{
         'jsonrpc': '2.0',
         'method': 'event',
@@ -244,7 +245,7 @@ class _ReconnectFakeGateway {
           'type': 'gateway.ready',
           'payload': <String, dynamic>{
             'heartbeat': true,
-            'replay_epoch': _replayEpoch,
+            'replay_epoch': _processEpoch,
           },
         },
       }),
@@ -260,7 +261,8 @@ class _ReconnectFakeGateway {
     final params = (frame['params'] as Map?)?.cast<String, dynamic>() ?? {};
 
     void reply(Object? result, {Map<String, dynamic>? error}) {
-      _safeAdd(socket,
+      _safeAdd(
+        socket,
         jsonEncode(<String, dynamic>{
           'jsonrpc': '2.0',
           'id': frame['id'],
@@ -283,6 +285,7 @@ class _ReconnectFakeGateway {
           reply(<String, dynamic>{
             'session_id': _runtimeSessionId,
             'stored_session_id': _storedSessionId,
+            'replay_epoch': _sessionEpoch,
           });
         } else {
           reply(null, error: {'code': 4007, 'message': 'session not found'});
@@ -295,7 +298,8 @@ class _ReconnectFakeGateway {
       case 'session.events.since':
         replayRequests.add(_ReplayRequest(connectionCount, params));
         reply(<String, dynamic>{
-          'epoch': _replayEpoch,
+          'epoch': _processEpoch,
+          'replay_epoch': _sessionEpoch,
           'events': const <Object>[],
           'latest_seq': 3,
           'truncated': false,
@@ -311,7 +315,8 @@ class _ReconnectFakeGateway {
   /// loop, so a frame sent before registration would race the fixture.
   Future<void> sendEvent({required int seq, required String text}) async {
     await _waitFor(() => _sockets.isNotEmpty);
-    _safeAdd(_sockets.last,
+    _safeAdd(
+      _sockets.last,
       jsonEncode(<String, dynamic>{
         'jsonrpc': '2.0',
         'method': 'event',
@@ -319,6 +324,7 @@ class _ReconnectFakeGateway {
           'type': 'notification.show',
           'session_id': _runtimeSessionId,
           'seq': seq,
+          'replay_epoch': _sessionEpoch,
           'payload': <String, dynamic>{'text': text},
         },
       }),

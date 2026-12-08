@@ -406,9 +406,35 @@ class DesktopGatewayClient implements SlashCommandGateway {
     String mobileSessionId, {
     String? workingDirectory,
     String? profile,
+    bool allowCreate = true,
   }) {
-    final inFlight = _bindingInFlight[mobileSessionId];
+    final bindingKey =
+        '$mobileSessionId\u0000${allowCreate ? 'create' : 'resume'}';
+    final inFlight = _bindingInFlight[bindingKey];
     if (inFlight != null) return inFlight;
+    final otherKey =
+        '$mobileSessionId\u0000${allowCreate ? 'resume' : 'create'}';
+    final other = _bindingInFlight[otherKey];
+    if (other != null) {
+      // A rebind may arrive while the user is opening the same chat (or vice
+      // versa). Joining the in-flight attempt avoids a duplicate resume; a
+      // create-allowed caller may still create after a resume-only miss.
+      if (!allowCreate) return other;
+      final joined = _joinResumeThenCreate(
+        other,
+        client,
+        mobileSessionId,
+        workingDirectory: workingDirectory,
+        profile: profile,
+      );
+      _bindingInFlight[bindingKey] = joined;
+      joined.whenComplete(() {
+        if (identical(_bindingInFlight[bindingKey], joined)) {
+          _bindingInFlight.remove(bindingKey);
+        }
+      }).ignore();
+      return joined;
+    }
     final scopedProfile = profile?.trim();
     final effectiveProfile = scopedProfile != null && scopedProfile.isNotEmpty
         ? scopedProfile
@@ -418,14 +444,47 @@ class DesktopGatewayClient implements SlashCommandGateway {
       mobileSessionId,
       workingDirectory: workingDirectory,
       profile: effectiveProfile,
+      allowCreate: allowCreate,
     );
-    _bindingInFlight[mobileSessionId] = future;
+    _bindingInFlight[bindingKey] = future;
     future.whenComplete(() {
-      if (identical(_bindingInFlight[mobileSessionId], future)) {
-        _bindingInFlight.remove(mobileSessionId);
+      if (identical(_bindingInFlight[bindingKey], future)) {
+        _bindingInFlight.remove(bindingKey);
       }
     }).ignore();
     return future;
+  }
+
+  Future<_DesktopGatewayBinding> _joinResumeThenCreate(
+    Future<_DesktopGatewayBinding> resume,
+    WsClient client,
+    String mobileSessionId, {
+    String? workingDirectory,
+    String? profile,
+  }) async {
+    try {
+      return await resume;
+    } on JsonRpcError catch (error) {
+      if (!_isMissingSessionError(client, error)) rethrow;
+      return _resumeOrCreate(
+        client,
+        mobileSessionId,
+        workingDirectory: workingDirectory,
+        profile: profile,
+        allowCreate: true,
+      );
+    }
+  }
+
+  bool _isMissingSessionError(WsClient client, JsonRpcError error) {
+    final authorityMissing =
+        client.wireProfile == GatewayWireProfile.authority &&
+        error.code == 4001 &&
+        (error.reason == 'not_found' ||
+            error.message.toLowerCase().contains('not_found'));
+    return authorityMissing ||
+        error.code == 4007 ||
+        error.message.toLowerCase().contains('session not found');
   }
 
   /// Single-flight socket establishment shared by `_connect` and
@@ -571,6 +630,19 @@ class DesktopGatewayClient implements SlashCommandGateway {
       client.close();
       throw StateError('DesktopGatewayClient is closed.');
     }
+    if (!client.isConnected) {
+      // The socket can die during the greeting grace window. Returning it
+      // would make the following resume fail with a bare "Not connected"
+      // instead of starting the normal reconnect path.
+      if (existing == null) client.close();
+      _dispatchConnectionState(DesktopConnectionState.disconnected);
+      if (existing != null) _scheduleReconnect();
+      throw JsonRpcError(
+        'connect',
+        'Desktop gateway closed during handshake',
+        reason: 'connection_closed',
+      );
+    }
     _ws = client;
     return client;
   }
@@ -666,6 +738,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
           mobileId,
           workingDirectory: _workingDirectories[mobileId],
           profile: _sessionProfiles[mobileId],
+          allowCreate: false,
         );
         final after = _ws;
         if (_closed || (after != null && !identical(after, client))) return;
@@ -682,6 +755,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
     String mobileSessionId, {
     String? workingDirectory,
     String? profile,
+    bool allowCreate = true,
   }) async {
     final storedSessionId =
         _storedSessionIds[mobileSessionId] ?? mobileSessionId;
@@ -708,6 +782,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
           !authorityMissing) {
         rethrow;
       }
+      if (!allowCreate) rethrow;
       // New mobile chats do not exist in Hermes yet. Stock Hermes rejects a
       // client-supplied `session_id` on session.create, so retain both gateway-
       // minted identities: runtime for this socket and stored for reconnect.
@@ -872,11 +947,17 @@ class DesktopGatewayClient implements SlashCommandGateway {
     _DesktopGatewayBinding binding,
   ) {
     if (binding.revision > 0) {
-      _sessionRevisions[mobileSessionId] = binding.revision;
+      final previous = _sessionRevisions[mobileSessionId];
+      if (previous == null || binding.revision >= previous) {
+        _sessionRevisions[mobileSessionId] = binding.revision;
+      }
     }
     if (binding.executionGeneration > 0) {
-      _sessionExecutionGenerations[mobileSessionId] =
-          binding.executionGeneration;
+      final previous = _sessionExecutionGenerations[mobileSessionId];
+      if (previous == null || binding.executionGeneration >= previous) {
+        _sessionExecutionGenerations[mobileSessionId] =
+            binding.executionGeneration;
+      }
     }
   }
 
@@ -1129,10 +1210,15 @@ class DesktopGatewayClient implements SlashCommandGateway {
     } on JsonRpcError catch (error) {
       if (!_isStaleRuntimeSession(error)) rethrow;
       final client = _ws;
-      if (client == null ||
-          !client.isConnected ||
-          !_rememberedRuntimeIsStale(mobileSessionId, session.sessionId)) {
-        rethrow;
+      if (client == null || !client.isConnected) rethrow;
+      final currentRuntime = _gatewaySessionIds[mobileSessionId];
+      if (currentRuntime == null) rethrow;
+      if (currentRuntime != session.sessionId) {
+        // Another path re-bound this session while the call was in flight.
+        // The failed old runtime did not execute it (4001/not found), so retry
+        // exactly once against the newer binding instead of surfacing a
+        // recoverable send failure.
+        return call(_DesktopGatewaySession(client, currentRuntime));
       }
       _gatewaySessionIds.remove(mobileSessionId);
       final binding = await _resumeOrCreateSingle(
@@ -1145,15 +1231,6 @@ class DesktopGatewayClient implements SlashCommandGateway {
       return call(_DesktopGatewaySession(client, binding.runtimeSessionId));
     }
   }
-
-  /// Guard against retrying a call whose sid was not the one we cached: if
-  /// some other path already re-bound the session while the call was in
-  /// flight, the error came from a different generation and a blind retry
-  /// could double-execute against the new binding.
-  bool _rememberedRuntimeIsStale(
-    String mobileSessionId,
-    String usedRuntimeId,
-  ) => _gatewaySessionIds[mobileSessionId] == usedRuntimeId;
 
   Future<void> ensureSession(
     String sessionId, {
@@ -1316,38 +1393,27 @@ class DesktopGatewayClient implements SlashCommandGateway {
       _workingDirectories[mobileSessionId] = requestedWorkingDirectory;
     }
     final client = await _ensureSocket();
-    final storedSessionId =
-        _storedSessionIds[mobileSessionId] ?? mobileSessionId;
+    final previousRuntime = _gatewaySessionIds[mobileSessionId];
     try {
-      final resumed = await client.resumeSessionDetails(
-        storedSessionId,
-        profile: profile,
-      );
-      _rememberBinding(
+      // Sharing the binding single-flight keeps a concurrent first send from
+      // creating a second runtime while this refresh is still resuming.
+      final binding = await _resumeOrCreateSingle(
+        client,
         mobileSessionId,
-        _DesktopGatewayBinding(
-          runtimeSessionId: resumed.runtimeSessionId,
-          storedSessionId: storedSessionId,
-          resumed: resumed,
-          revision: resumed.revision,
-          executionGeneration: resumed.executionGeneration,
-        ),
+        workingDirectory: requestedWorkingDirectory,
+        profile: profile,
+        allowCreate: false,
       );
+      _rememberBinding(mobileSessionId, binding);
     } on JsonRpcError catch (error) {
-      final authorityMissing =
-          client.wireProfile == GatewayWireProfile.authority &&
-          error.code == 4001 &&
-          (error.reason == 'not_found' ||
-              error.message.toLowerCase().contains('not_found'));
-      if (error.code != 4007 &&
-          !error.message.toLowerCase().contains('session not found') &&
-          !authorityMissing) {
-        rethrow;
+      if (!_isMissingSessionError(client, error)) rethrow;
+      // Only drop the mapping this refresh observed. A concurrent create may
+      // have bound a fresh runtime while the stale resume was in flight; that
+      // newer binding must survive this 404.
+      if (_gatewaySessionIds[mobileSessionId] == previousRuntime) {
+        _gatewaySessionIds.remove(mobileSessionId);
+        _publishLiveTurn(mobileSessionId, null);
       }
-      // The runtime mapping is stale; drop it so the next session-scoped call
-      // goes through the normal resume-or-create path.
-      _gatewaySessionIds.remove(mobileSessionId);
-      _publishLiveTurn(mobileSessionId, null);
     }
   }
 
@@ -1438,9 +1504,17 @@ class DesktopGatewayClient implements SlashCommandGateway {
             final result = response['result'];
             final nextRevision = result is Map ? result['revision'] : null;
             if (nextRevision is num) {
-              _sessionRevisions[mobileId] = nextRevision.toInt();
+              final next = nextRevision.toInt();
+              final previous = _sessionRevisions[mobileId];
+              if (previous == null || next >= previous) {
+                _sessionRevisions[mobileId] = next;
+              }
             }
-            _sessionExecutionGenerations[mobileId] = generation;
+            final previousGeneration = _sessionExecutionGenerations[mobileId];
+            if (previousGeneration == null ||
+                generation >= previousGeneration) {
+              _sessionExecutionGenerations[mobileId] = generation;
+            }
             return;
           }
           final reason = _authorityErrorReason(error);
@@ -1644,7 +1718,15 @@ class DesktopGatewayClient implements SlashCommandGateway {
     }
     final result = response['result'];
     final rows = result is Map ? result['sessions'] : null;
-    if (rows is! List) return const [];
+    if (rows is! List) {
+      // An empty *list* is authoritative (no active sessions); a malformed
+      // payload is not. Keeping the two distinct lets the watcher prune on a
+      // real empty snapshot without treating a broken reply as "everything
+      // detached".
+      throw StateError(
+        'session.active_list returned an invalid sessions payload',
+      );
+    }
     return [
       for (final row in rows.whereType<Map>()) Map<String, dynamic>.from(row),
     ];
@@ -1836,7 +1918,11 @@ class DesktopGatewayClient implements SlashCommandGateway {
   void _dispatchAsyncEvent(String mobileSessionId, StreamEvent event) {
     final rawGeneration = event.data['execution_generation'];
     if (rawGeneration is num) {
-      _sessionExecutionGenerations[mobileSessionId] = rawGeneration.toInt();
+      final next = rawGeneration.toInt();
+      final previous = _sessionExecutionGenerations[mobileSessionId];
+      if (previous == null || next >= previous) {
+        _sessionExecutionGenerations[mobileSessionId] = next;
+      }
     }
     if (_asyncListeners.isEmpty) return;
     for (final entry in List.of(_asyncListeners.entries)) {
@@ -1963,9 +2049,38 @@ class DesktopGatewayClient implements SlashCommandGateway {
     _workingDirectories[sessionId] = path;
   }
 
+  @visibleForTesting
+  int? sessionRevisionFor(String mobileSessionId) =>
+      _sessionRevisions[mobileSessionId];
+
   /// The gateway's last reported YOLO state for [mobileSessionId], or null
   /// when no attach payload has carried `info.yolo` yet.
   bool? sessionYoloFor(String mobileSessionId) => _sessionYolo[mobileSessionId];
+
+  void _adoptSessionInfo(StreamEvent event) {
+    final gatewaySessionId =
+        event.sessionId ?? event.data['session_id']?.toString() ?? '';
+    final mobileSessionId = _mobileSessionIdFor(gatewaySessionId);
+    if (mobileSessionId == null) return;
+
+    final revision = event.data['revision'];
+    if (revision is num) {
+      final next = revision.toInt();
+      final previous = _sessionRevisions[mobileSessionId];
+      if (previous == null || next >= previous) {
+        _sessionRevisions[mobileSessionId] = next;
+      }
+    }
+
+    final generation = event.data['execution_generation'];
+    if (generation is num) {
+      final next = generation.toInt();
+      final previous = _sessionExecutionGenerations[mobileSessionId];
+      if (previous == null || next >= previous) {
+        _sessionExecutionGenerations[mobileSessionId] = next;
+      }
+    }
+  }
 
   void _installAsyncEventBridge(WsClient client) {
     // Every socket greets us with gateway.ready; that greeting is where the
@@ -1985,6 +2100,16 @@ class DesktopGatewayClient implements SlashCommandGateway {
     client.onServerRequest = (request) => _handleServerRequest(client, request);
     client.onConnectionClosed = () => _forgetServerRequestsFrom(client);
     client.onStreamEvent = (event) {
+      if (event.type == 'session.info' || event.type == 'session.updated') {
+        _adoptSessionInfo(event);
+        _dispatchGlobalEvent(
+          event,
+          _mobileSessionIdFor(
+            event.sessionId ?? event.data['session_id']?.toString(),
+          ),
+        );
+        return;
+      }
       if (event.type == 'approval.settled' || event.type == 'clarify.settled') {
         _handleAuthoritySettled(event);
         return;
@@ -2075,9 +2200,13 @@ class DesktopGatewayClient implements SlashCommandGateway {
     client.onReplayTruncated = _handleReplayTruncated;
   }
 
-  String _serverRequestKey(WsClient client, String wireRequestId) =>
-      '$_serverRequestNamespace.${_serverRequestClientOrdinals[client]}:'
-      '$wireRequestId';
+  String _serverRequestKey(WsClient client, String wireRequestId) {
+    final ordinal = _serverRequestClientOrdinals.putIfAbsent(
+      client,
+      () => _nextServerRequestClientOrdinal++,
+    );
+    return '$_serverRequestNamespace.$ordinal:$wireRequestId';
+  }
 
   String? _findServerRequestKey(WsClient client, String wireRequestId) {
     for (final entry in _serverRequestClients.entries) {
@@ -2139,9 +2268,16 @@ class DesktopGatewayClient implements SlashCommandGateway {
 
   String? _mobileSessionIdFor(String? gatewaySessionId) {
     if (gatewaySessionId != null && gatewaySessionId.isNotEmpty) {
+      String? fallback;
       for (final entry in _gatewaySessionIds.entries) {
-        if (entry.value == gatewaySessionId) return entry.key;
+        if (entry.value != gatewaySessionId) continue;
+        // A runtime can be reachable under a local draft id and its stored
+        // list key. Prefer the key that is also the stored id: that is the
+        // identity the list and mounted chat use.
+        if (entry.key == _storedSessionIds[entry.key]) return entry.key;
+        fallback ??= entry.key;
       }
+      if (fallback != null) return fallback;
     } else if (_gatewaySessionIds.length == 1) {
       return _gatewaySessionIds.keys.single;
     }
@@ -2162,6 +2298,12 @@ class DesktopGatewayClient implements SlashCommandGateway {
 
     final gatewaySessionId = request.params['session_id']?.toString() ?? '';
     final requestId = _serverRequestKey(client, request.id);
+    if (_serverRequests.containsKey(requestId)) {
+      // Resume and replay both return the same open `srq-` request. Keep the
+      // first registration (its respond closure is already bound) and do not
+      // fan the same prompt out twice.
+      return true;
+    }
     final mobileSessionId =
         _mobileSessionIdFor(gatewaySessionId) ??
         _serverRequestMobileSessionIds[requestId];
@@ -2354,42 +2496,55 @@ class DesktopGatewayClient implements SlashCommandGateway {
     if (scopedProfile != null && scopedProfile.isNotEmpty) {
       _sessionProfiles[sessionId] = scopedProfile;
     }
+    final effectiveProfile = scopedProfile != null && scopedProfile.isNotEmpty
+        ? scopedProfile
+        : _sessionProfiles[sessionId];
     final client = await _connectControl();
     final stored = _storedSessionIds[sessionId] ?? sessionId;
     if (client.wireProfile == GatewayWireProfile.authority) {
-      try {
-        final resumed = await client.resumeSessionDetails(
-          stored,
-          profile: scopedProfile,
-        );
-        _rememberBinding(
-          sessionId,
-          _DesktopGatewayBinding(
-            runtimeSessionId: resumed.runtimeSessionId,
-            storedSessionId: stored,
-            resumed: resumed,
-            revision: resumed.revision,
-            executionGeneration: resumed.executionGeneration,
-          ),
-        );
-      } catch (_) {
-        // The session may have been reaped; a later action will create it.
-      }
+      final resumed = await client.resumeSessionDetails(
+        stored,
+        profile: effectiveProfile,
+      );
+      _rememberBinding(
+        sessionId,
+        _DesktopGatewayBinding(
+          runtimeSessionId: resumed.runtimeSessionId,
+          storedSessionId: stored,
+          resumed: resumed,
+          revision: resumed.revision,
+          executionGeneration: resumed.executionGeneration,
+        ),
+      );
       return;
     }
     final params = <String, dynamic>{
       'session_id': stored,
       'omit_messages': true,
     };
-    if (scopedProfile != null && scopedProfile.isNotEmpty) {
-      params['profile'] = scopedProfile;
+    if (effectiveProfile != null && effectiveProfile.isNotEmpty) {
+      params['profile'] = effectiveProfile;
     }
     final response = await client.send('session.activate', params);
-    if (response['error'] != null) return;
+    if (response['error'] != null) {
+      final error = response['error'];
+      if (error is Map) {
+        throw JsonRpcError.fromGateway(
+          'session.activate',
+          error,
+          fallbackMessage: 'session.activate failed',
+        );
+      }
+      throw StateError('session.activate failed: $error');
+    }
     final payload = response['result'];
-    if (payload is! Map) return;
+    if (payload is! Map) {
+      throw StateError('session.activate succeeded without a result payload.');
+    }
     final runtimeId = payload['session_id']?.toString().trim() ?? '';
-    if (runtimeId.isEmpty) return;
+    if (runtimeId.isEmpty) {
+      throw StateError('session.activate succeeded without a session_id.');
+    }
     // The watcher attaches sessions the user never opened; remembering the ids
     // here is what lets an approval for that chat find its mobile identity, and
     // `open_requests` is the server's replay of prompts raised while the phone
@@ -2616,7 +2771,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
 
   /// Interrupts the active turn in the Desktop gateway runtime.
   Future<bool> interruptPrompt({required String sessionId}) async {
-    final gatewaySessionId = _gatewaySessionIds[sessionId];
+    var gatewaySessionId = _gatewaySessionIds[sessionId];
     final client = _ws;
     if (gatewaySessionId == null || client == null || !client.isConnected) {
       return false;
@@ -2636,6 +2791,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
         profile: _sessionProfiles[sessionId],
       );
       _rememberBinding(sessionId, binding);
+      gatewaySessionId = binding.runtimeSessionId;
       generation =
           _sessionExecutionGenerations[sessionId] ??
           client.executionGenerationFor(binding.runtimeSessionId);
@@ -3022,7 +3178,10 @@ class DesktopGatewayClient implements SlashCommandGateway {
           profile: profile,
         );
         if (nextRevision != null) {
-          _sessionRevisions[sessionId] = nextRevision;
+          final previous = _sessionRevisions[sessionId];
+          if (previous == null || nextRevision >= previous) {
+            _sessionRevisions[sessionId] = nextRevision;
+          }
         }
         return;
       } on JsonRpcError catch (error) {
