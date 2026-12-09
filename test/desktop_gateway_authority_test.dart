@@ -48,6 +48,7 @@ class _AuthorityFakeGateway {
   final List<Map<String, dynamic>> mutates = [];
   final List<Map<String, dynamic>> interrupts = [];
   final List<Map<String, dynamic>> prompts = [];
+  final List<Map<String, dynamic>> describes = [];
   final List<Map<String, dynamic>> approvals = [];
   final List<Map<String, dynamic>> clarifies = [];
   final List<Map<String, dynamic>> activates = [];
@@ -197,6 +198,15 @@ class _AuthorityFakeGateway {
             },
           }),
         );
+      case 'runtime.describe':
+        describes.add(params);
+        reply({
+          'instance_id': 'instance-1',
+          'profile_id': 'default',
+          'authority_epoch': 1,
+          'capabilities': <String>[],
+          'session_create': {'sources': <String>[], 'parameters': <String>[]},
+        });
       case 'session.interrupt':
         interrupts.add(params);
         reply({'ok': true});
@@ -218,7 +228,12 @@ class _AuthorityFakeGateway {
       case 'session.workspace.move':
         reply({'ok': true});
       case 'image.attach_bytes':
-        reply({'attached': true, 'path': '/tmp/image.png', 'name': 'x.png'});
+        reply({
+          'attached': true,
+          'path': '/tmp/image.png',
+          'name': 'x.png',
+          'mime': 'image/png',
+        });
       case 'client.capabilities':
         // WsClient advertises and ignores this.
         return;
@@ -364,6 +379,7 @@ void main() {
     final ok = await client.interruptPrompt(sessionId: 'mob-fence');
     expect(ok, isTrue);
     expect(gateway.interrupts.single['execution_generation'], 6);
+    expect(gateway.interrupts.single['hold_queue'], isTrue);
   });
 
   test('authority rename sends mutate with the current revision', () async {
@@ -725,6 +741,88 @@ void main() {
         onSent: () {},
       );
       expect(gateway.prompts.single.containsKey('attachments'), isFalse);
+    },
+  );
+
+  test('authority submit sends the explicit image manifest', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+    await client.ensureSession('mob-image');
+    final image = await client.attachImage(
+      sessionId: 'mob-image',
+      name: 'photo.png',
+      dataUrl: 'data:image/png;base64,AAAA',
+    );
+
+    await client.submitPrompt(
+      sessionId: 'mob-image',
+      text: 'hello',
+      attachments: [image],
+      onEvent: (_) {},
+      onSent: () {},
+    );
+
+    expect(gateway.prompts.single['attachments'], [
+      {'path': '/tmp/image.png', 'mime': 'image/png'},
+    ]);
+    expect(gateway.describes, isNotEmpty);
+  });
+
+  test(
+    'authority text-only submit never sends an empty attachments list',
+    () async {
+      final gateway = _AuthorityFakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      );
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
+      await client.ensureSession('mob-image');
+
+      await client.submitPrompt(
+        sessionId: 'mob-image',
+        text: 'hello',
+        attachments: const [],
+        onEvent: (_) {},
+        onSent: () {},
+      );
+
+      expect(gateway.prompts.single.containsKey('attachments'), isFalse);
+    },
+  );
+
+  test(
+    'legacy interrupt does not send the authority hold_queue field',
+    () async {
+      final gateway = _AuthorityFakeGateway(
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+        authority: false,
+      );
+      final client = DesktopGatewayClient.fromConnection(
+        _connection(gateway.baseUrl),
+      );
+      addTearDown(() async {
+        client.close();
+        await gateway.close();
+      });
+      await client.ensureSession('mob-legacy');
+
+      final ok = await client.interruptPrompt(sessionId: 'mob-legacy');
+
+      expect(ok, isTrue);
+      expect(gateway.interrupts.single.containsKey('hold_queue'), isFalse);
     },
   );
 }

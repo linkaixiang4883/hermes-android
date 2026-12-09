@@ -1593,6 +1593,7 @@ class WsClient {
     required String sessionId,
     required StreamCallback onEvent,
     void Function()? onSent,
+    List<RemoteImageAttachment>? attachments,
     Duration timeout = const Duration(minutes: 10),
   }) async {
     final completion = Completer<void>();
@@ -1667,6 +1668,18 @@ class WsClient {
         // The authority admitter keys the admission on submission_id; without
         // it the RPC is rejected as invalid_params before the turn starts.
         params['submission_id'] = const Uuid().v4();
+        if (attachments != null && attachments.isNotEmpty) {
+          // Explicit attachments are the authority contract that avoids the
+          // legacy staged-image queue. `runtime.describe` (called before image
+          // upload) negotiates this explicit-attachments profile on 1.0.0.
+          params['attachments'] = [
+            for (final attachment in attachments)
+              {
+                'path': attachment.path,
+                'mime': attachment.mime ?? 'application/octet-stream',
+              },
+          ];
+        }
       }
       final response = await send('prompt.submit', params, onSent: onSent);
       final error = response['error'];
@@ -1705,6 +1718,7 @@ class WsClient {
   Future<void> interruptSession(
     String sessionId, {
     int? executionGeneration,
+    bool holdQueue = true,
   }) async {
     final params = <String, dynamic>{'session_id': sessionId};
     if (_wireProfile == GatewayWireProfile.authority) {
@@ -1714,6 +1728,9 @@ class WsClient {
         );
       }
       params['execution_generation'] = executionGeneration;
+      // A person's Stop pauses the owner FIFO; the next user submit resumes
+      // it. Legacy gateways reject the unknown field, so authority only.
+      if (holdQueue) params['hold_queue'] = true;
     }
     final response = await send('session.interrupt', params);
     final error = response['error'];
@@ -2013,6 +2030,20 @@ class WsClient {
     );
   }
 
+  /// `runtime.describe` marks this authority connection as an explicit
+  /// attachment client on Hermes 1.0.0, so `image.attach_bytes` stages to the
+  /// connection queue only for non-canonical clients. Best-effort: older
+  /// gateways may answer -32601, and the explicit `prompt.submit` manifest is
+  /// still accepted by the 0.23.x authority.
+  Future<void> _ensureCanonicalAttachments() async {
+    if (_wireProfile != GatewayWireProfile.authority) return;
+    try {
+      await send('runtime.describe', const {}, includeProfile: false);
+    } catch (_) {
+      // Older/legacy gateways keep their existing staging behavior.
+    }
+  }
+
   /// Stages one image through the stock authority `image.attach_bytes` RPC.
   ///
   /// The response only names a staged file. The legacy dashboard delivers it
@@ -2032,6 +2063,7 @@ class WsClient {
       if (filename != null && filename.trim().isNotEmpty)
         'filename': filename.trim(),
     };
+    await _ensureCanonicalAttachments();
     final response = await send('image.attach_bytes', params);
     final error = response['error'];
     if (error != null) {

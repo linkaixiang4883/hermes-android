@@ -4,6 +4,31 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.7] - 2026-12-09
+
+### Build 3016
+
+- Android versionCode base is `3016` (arm64 effective `30162`); a patch
+  release on the fork-owned 3.3 line.
+
+### Transport
+
+- Aligned Webapp/session-authority image delivery with Hermes 1.0.0: the app
+  negotiates explicit attachments with `runtime.describe`, then sends the
+  non-empty `attachments: [{path, mime}]` manifest on `prompt.submit`. This
+  prevents stale staged images from leaking into later turns.
+- Text-only authority submits never send an empty attachment list, which the
+  1.0.0 gateway rejects as `invalid_params`.
+- Stop/interrupt now sends `hold_queue: true` on authority connections so
+  queued work is held while the active turn is interrupted. The legacy payload
+  is unchanged.
+
+### Maintenance
+
+- Added authority regression coverage for explicit image manifests,
+  text-only submits, and legacy interrupt payloads.
+- 1957 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.6] - 2026-12-08
 
 ### Build 3015

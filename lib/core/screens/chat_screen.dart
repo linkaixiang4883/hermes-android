@@ -4267,10 +4267,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             text,
             refTexts.join('\n'),
           ].where((part) => part.trim().isNotEmpty).join('\n\n');
+          // Authority can deliver images through an explicit attachment
+          // manifest instead of the legacy staged queue. `runtime.describe`
+          // negotiates that path before upload; legacy keeps the text-only
+          // contract.
+          final explicitImages = attachments
+              .where(
+                (draft) =>
+                    draft.isImage && (draft.remotePath?.isNotEmpty == true),
+              )
+              .map(
+                (draft) => RemoteImageAttachment(
+                  name: draft.name,
+                  path: draft.remotePath!,
+                  mime: draft.mediaType,
+                ),
+              )
+              .toList(growable: false);
           // Legacy dashboard `prompt.submit` has no `attachments` field. Images
           // are already staged into the session by `image.attach_bytes` (or
-          // `file.attach` for the fallback), so sending the field again is
-          // rejected by the strict server contract as an unknown input.
+          // `file.attach` for the fallback), so the authority manifest is
+          // added only by `submitPrompt` on the authority wire profile.
           _clearComposerForSend();
           _scrollCoordinator.beginStreaming(isNearEnd: _isNearEnd());
           setState(() {
@@ -4324,6 +4341,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               await desktopGateway!.submitPrompt(
                 sessionId: widget.session.id,
                 text: prompt,
+                attachments: explicitImages,
                 onEvent: onEvent,
                 onSent: markPromptSent,
                 workingDirectory: widget.projectWorkingDirectory,
