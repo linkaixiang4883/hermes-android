@@ -1778,25 +1778,48 @@ class DashboardClient {
     String endpoint, {
     Map<String, String>? queryParameters,
     bool retried = false,
+    Duration headersTimeout = ApiClient.requestTimeout,
+    Duration bodyIdleTimeout = ApiClient.requestTimeout,
   }) async {
     final authGeneration = _authGeneration;
     final headers = await _authHeaders();
     final uri = Uri.parse(
       '$_baseUrl/api/$endpoint',
     ).replace(queryParameters: queryParameters);
-    final res = await _http
-        .get(uri, headers: headers)
-        .timeout(ApiClient.requestTimeout);
-    if (res.statusCode == 401 && !retried) {
+    // A file download is not a fixed-size RPC: a slow network can take much
+    // longer than the normal request budget while still making progress.
+    // Bound only the wait for response headers and then each gap between
+    // body chunks, so a large APK can finish without turning into a hung
+    // request forever.
+    final request = http.Request('GET', uri);
+    request.headers.addAll(headers);
+    final streamed = await _http.send(request).timeout(headersTimeout);
+    if (streamed.statusCode == 401 && !retried) {
+      await streamed.stream.drain<void>();
       _resetAuth(ifGeneration: authGeneration);
       return apiGetBytes(
         endpoint,
         queryParameters: queryParameters,
         retried: true,
+        headersTimeout: headersTimeout,
+        bodyIdleTimeout: bodyIdleTimeout,
       );
     }
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-    return res;
+    if (streamed.statusCode != 200) {
+      await streamed.stream.drain<void>();
+      throw Exception('HTTP ${streamed.statusCode}');
+    }
+    final bytes = await streamed.stream
+        .timeout(bodyIdleTimeout)
+        .fold<List<int>>(<int>[], (buffer, chunk) {
+          buffer.addAll(chunk);
+          return buffer;
+        });
+    return http.Response.bytes(
+      bytes,
+      streamed.statusCode,
+      headers: streamed.headers,
+    );
   }
 
   Future<List<dynamic>> apiGetList(

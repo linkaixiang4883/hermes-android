@@ -4,6 +4,26 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.8] - 2026-12-09
+
+### Build 3017
+
+- Android versionCode base is `3017` (arm64 effective `30172`); a patch
+  release on the fork-owned 3.3 line.
+
+### Downloads
+
+- Large MEDIA and file downloads no longer inherit the 20-second REST RPC
+  deadline. The download now streams the response body, waits up to 60 seconds
+  for headers, and only aborts after two minutes without another body chunk.
+  Slow but progressing APK/media downloads can finish; a stalled stream still
+  fails instead of hanging forever.
+
+### Maintenance
+
+- Added regression coverage for slow response streams and body-idle timeouts.
+- 1959 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.7] - 2026-12-09
 
 ### Build 3016

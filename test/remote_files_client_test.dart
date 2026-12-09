@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -181,4 +182,62 @@ void main() {
       client.close();
     },
   );
+
+  test(
+    'download consumes a slow body without a total request deadline',
+    () async {
+      final body = StreamController<List<int>>();
+      final dashboard = DashboardClient(
+        host: 'hermes.local',
+        port: 9119,
+        proxied: true,
+        httpClient: _StreamingHttpClient(body.stream),
+      );
+      final client = RemoteFilesClient(dashboard: dashboard);
+
+      final pending = client.download('/srv/slow.apk');
+      body.add([1, 2]);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      body.add([3]);
+      await body.close();
+
+      final download = await pending;
+      expect(download.bytes, [1, 2, 3]);
+      client.close();
+    },
+  );
+
+  test('download aborts only when the body is idle', () async {
+    final body = StreamController<List<int>>();
+    final dashboard = DashboardClient(
+      host: 'hermes.local',
+      port: 9119,
+      proxied: true,
+      httpClient: _StreamingHttpClient(body.stream),
+    );
+
+    final pending = dashboard.apiGetBytes(
+      'fs/download',
+      bodyIdleTimeout: const Duration(milliseconds: 25),
+    );
+
+    await expectLater(pending, throwsA(isA<TimeoutException>()));
+    await body.close();
+    dashboard.close();
+  });
+}
+
+class _StreamingHttpClient extends http.BaseClient {
+  _StreamingHttpClient(this.body);
+
+  final Stream<List<int>> body;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    return http.StreamedResponse(
+      body,
+      200,
+      headers: {'content-disposition': 'attachment; filename="slow.apk"'},
+    );
+  }
 }

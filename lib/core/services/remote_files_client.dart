@@ -85,7 +85,13 @@ abstract class RemoteMediaDataSource {
   Future<String> readMediaDataUrl(String path);
 }
 
-class RemoteFilesClient implements RemoteFilesDataSource, RemoteMediaDataSource {
+class RemoteFilesClient
+    implements RemoteFilesDataSource, RemoteMediaDataSource {
+  /// A large MEDIA file may legitimately take minutes on a phone network;
+  /// only a two-minute gap *between* chunks means the transfer is dead.
+  static const Duration _downloadHeadersTimeout = Duration(seconds: 60);
+  static const Duration _downloadBodyIdleTimeout = Duration(minutes: 2);
+
   final DashboardClient dashboard;
   final String? profile;
   final String? sessionId;
@@ -177,6 +183,8 @@ class RemoteFilesClient implements RemoteFilesDataSource, RemoteMediaDataSource 
     final response = await dashboard.apiGetBytes(
       'fs/download',
       queryParameters: _scopedQuery({'path': path}, includeSession: true),
+      bodyIdleTimeout: _downloadBodyIdleTimeout,
+      headersTimeout: _downloadHeadersTimeout,
     );
     final disposition = response.headers['content-disposition'] ?? '';
     final match = RegExp(
