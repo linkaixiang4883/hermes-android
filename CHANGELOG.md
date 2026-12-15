@@ -4,6 +4,35 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.9] - 2026-12-15
+
+### Build 3018
+
+- Android versionCode base is `3018` (arm64 effective `30182`); a patch
+  release on the fork-owned 3.3 line.
+
+### Group Chats
+
+- Hosted group rooms now open on their newest events and carry a floating
+  `Latest` button: new events only auto-follow while the reader is within
+  200 px of the end, otherwise they are counted on the button and the reading
+  position stays put. Tapping it returns to the newest event.
+- The room transcript is a reversed `ListView.builder` (offset 0 is the newest
+  event) so opening no longer jumps over the log. A far `jumpTo` in a lazy
+  list makes Flutter lay out every row it passes (measured: 3.1 s and ~600 MB
+  for 5,000 events, a 2.4 GB LMK kill at 20,000); far returns now rebuild the
+  list at its end instead, and 20,000 events translate to ~35 MB of Dart heap
+  with a 4 ms worst build frame.
+- A room's first read starts at `latest_seq - 500` (from `groups.state`)
+  instead of seq 0, so a long room opens on its newest window in one or two
+  pages regardless of its length; gateways without `latest_seq` keep reading
+  from the start. The page size follows the advertised `max_log_limit`.
+  `groups.log` has no backward cursor, so older events stay unreachable.
+
+### Maintenance
+
+- 1966 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.8] - 2026-12-09
 
 ### Build 3017

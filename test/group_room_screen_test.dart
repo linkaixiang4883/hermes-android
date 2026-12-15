@@ -9,6 +9,7 @@ import 'package:hermes_android/core/l10n/l10n.dart';
 import 'package:hermes_android/core/screens/group_room_screen.dart';
 import 'package:hermes_android/core/services/connection_manager.dart';
 import 'package:hermes_android/core/services/group_rooms_client.dart';
+import 'package:hermes_android/core/widgets/chat_end_affordance.dart';
 
 SavedConnection _connection() => SavedConnection(
   id: 'groups-fixture',
@@ -22,6 +23,7 @@ GroupRoom _room({
   String roomId = 'room-1',
   String name = 'Launch room',
   double? disbandedAt,
+  int latestSeq = 2,
   List<GroupRoomMember> members = const [
     GroupRoomMember(profile: 'research', handle: 'research', displayName: 'Research'),
     GroupRoomMember(profile: 'writer', handle: 'writer', displayName: 'Writer'),
@@ -30,7 +32,7 @@ GroupRoom _room({
   roomId: roomId,
   name: name,
   members: members,
-  latestSeq: 2,
+  latestSeq: latestSeq,
   updatedAt: 1761000000,
   disbandedAt: disbandedAt,
 );
@@ -750,5 +752,225 @@ void main() {
 
     final stop = calls.singleWhere((call) => call.method == 'groups.stop');
     expect(stop.params['cancel_id'], isNotEmpty);
+  });
+
+  List<GroupEvent> roomPosts(int count, String prefix) => [
+    for (var seq = 1; seq <= count; seq++)
+      _memberEvent(
+        seq,
+        '$prefix $seq — the room keeps a long, readable record of what each '
+        'member said so scrolling back is worth it.',
+      ),
+  ];
+
+  testWidgets(
+    'scrolling up shows the go-to-end affordance and returns to the latest',
+    (tester) async {
+      await _pump(
+        tester,
+        stateLoader: () async => GroupRoomState(
+          room: _room(),
+          driverStatus: const RoomDriverStatus(running: true),
+        ),
+        logLoader: (_) async => _page(roomPosts(30, 'post')),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byKey(ChatEndAffordance.buttonKey), findsNothing);
+      // The room opens at its newest event.
+      expect(find.textContaining('post 30'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView), const Offset(0, 1200));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(ChatEndAffordance.buttonKey), findsOneWidget);
+      expect(find.textContaining('post 30'), findsNothing);
+
+      await tester.tap(find.byKey(ChatEndAffordance.buttonKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(ChatEndAffordance.buttonKey), findsNothing);
+      expect(find.textContaining('post 30'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a far scrolled-up room returns to the latest without a long jump', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (_) async => _page(roomPosts(60, 'post')),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    ScrollableState transcript() => tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    for (var i = 0; i < 6; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, 700));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(transcript().position.pixels, greaterThan(2400));
+    expect(find.textContaining('post 60'), findsNothing);
+    expect(find.byKey(ChatEndAffordance.buttonKey), findsOneWidget);
+
+    await tester.tap(find.byKey(ChatEndAffordance.buttonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('post 60'), findsOneWidget);
+    expect(find.byKey(ChatEndAffordance.buttonKey), findsNothing);
+    expect(transcript().position.pixels, 0);
+  });
+
+  testWidgets('a long room opens on its newest window, not from seq 0', (
+    tester,
+  ) async {
+    final sinces = <int>[];
+    await _pump(
+      tester,
+      room: _room(latestSeq: 1200),
+      stateLoader: () async => GroupRoomState(
+        room: _room(latestSeq: 1200),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (since) async {
+        sinces.add(since);
+        return _page([
+          _memberEvent(701, 'window first'),
+          _memberEvent(1200, 'window last'),
+        ], cursor: 1200);
+      },
+    );
+    await tester.pump();
+
+    expect(sinces, [700]);
+    expect(find.textContaining('window last'), findsOneWidget);
+    expect(find.textContaining('window first'), findsOneWidget);
+  });
+
+  testWidgets('a window page with has_more keeps reading until caught up', (
+    tester,
+  ) async {
+    final sinces = <int>[];
+    await _pump(
+      tester,
+      room: _room(latestSeq: 1200),
+      stateLoader: () async => GroupRoomState(
+        room: _room(latestSeq: 1200),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (since) async {
+        sinces.add(since);
+        if (since == 700) {
+          return _page([
+            _memberEvent(701, 'first chunk'),
+            _memberEvent(1000, 'mid chunk'),
+          ], cursor: 1000, hasMore: true);
+        }
+        return _page([
+          _memberEvent(1001, 'second chunk'),
+          _memberEvent(1200, 'final chunk'),
+        ], cursor: 1200);
+      },
+    );
+    await tester.pump();
+
+    expect(sinces, [700, 1000]);
+    expect(find.textContaining('final chunk'), findsOneWidget);
+  });
+
+  testWidgets('a room with no latest seq falls back to reading from the start', (
+    tester,
+  ) async {
+    final sinces = <int>[];
+    await _pump(
+      tester,
+      room: _room(latestSeq: 0),
+      stateLoader: () async => GroupRoomState(
+        room: _room(latestSeq: 0),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (since) async {
+        sinces.add(since);
+        return _page([_memberEvent(1, 'from the start')], cursor: 1);
+      },
+    );
+    await tester.pump();
+
+    expect(sinces, [0]);
+    expect(find.textContaining('from the start'), findsOneWidget);
+  });
+
+  testWidgets('an event arriving while scrolled up is counted, not forced', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (since) async => since == 0
+          ? _page(roomPosts(30, 'post'))
+          : _page([_memberEvent(31, 'a fresh reply')], cursor: 31),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ChatEndAffordance.buttonKey), findsOneWidget);
+    expect(find.text('a fresh reply'), findsNothing);
+
+    // One poll tick brings the new event in.
+    await tester.pump(const Duration(hours: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // The reader stays where they were; the affordance counts the message.
+    expect(find.text('a fresh reply'), findsNothing);
+    expect(find.text('1 new'), findsOneWidget);
+
+    await tester.tap(find.byKey(ChatEndAffordance.buttonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('a fresh reply'), findsOneWidget);
+    expect(find.byKey(ChatEndAffordance.buttonKey), findsNothing);
+  });
+
+  testWidgets('a reader at the end keeps following new events', (tester) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (since) async => since == 0
+          ? _page(roomPosts(30, 'post'))
+          : _page([_memberEvent(31, 'a fresh reply')], cursor: 31),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.pump(const Duration(hours: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('a fresh reply'), findsOneWidget);
+    expect(find.byKey(ChatEndAffordance.buttonKey), findsNothing);
   });
 }

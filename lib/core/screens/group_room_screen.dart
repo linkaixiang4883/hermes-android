@@ -24,6 +24,8 @@ import '../services/desktop_gateway_client.dart';
 import '../services/group_rooms_client.dart';
 import '../services/ws_client.dart';
 import '../theme/hermes_theme.dart';
+import '../utils/chat_history_scroll.dart';
+import '../widgets/chat_end_affordance.dart';
 
 typedef GroupRoomStateLoader = Future<GroupRoomState> Function();
 typedef GroupRoomLogLoader = Future<GroupLogPage> Function(int sinceSeq);
@@ -247,17 +249,55 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
 
   Timer? _poll;
   final TextEditingController _composer = TextEditingController();
-  final ScrollController _scroll = ScrollController();
+  late ScrollController _scroll = _newScrollController();
+  final ChatEndAffordanceController _endAffordance =
+      ChatEndAffordanceController();
   late final GroupPendingSendStore _store;
+
+  /// Bumped whenever the transcript is rebuilt at its newest event instead of
+  /// scrolling there (a far scroll lays out every row it skips).
+  int _transcriptEpoch = 0;
+
+  /// Within this distance of the end the room keeps following new events, the
+  /// same near-end band the 1:1 chat uses.
+  static const double _followThreshold = 200;
+
+  /// Past this distance a jump would rebuild thousands of rows; the transcript
+  /// is recreated at its end instead.
+  static const double _rebuildJumpThreshold = 2400;
+
+  /// How much trailing history the first read asks for. `groups.log` only
+  /// reads forward, so the window starts at `latest_seq - this` and runs to the
+  /// room's newest event; older events are not reachable on this protocol.
+  static const int _historyWindow = 500;
+
+  /// Upper bound on the first read's pages (a long window can take more than
+  /// one page when the server's page byte budget splits it).
+  static const int _historyPageCap = 6;
+
+  ScrollController _newScrollController() {
+    final controller = ScrollController();
+    controller.addListener(_onScroll);
+    return controller;
+  }
 
   String get _roomId => _room.roomId;
 
   GroupRoomStateLoader get _stateLoader =>
       widget.testStateLoader ?? () => widget.rooms!.state(_roomId);
 
-  GroupRoomLogLoader get _logLoader =>
-      widget.testLogLoader ??
-      (sinceSeq) => widget.rooms!.log(_roomId, sinceSeq: sinceSeq);
+  GroupRoomLogLoader get _logLoader {
+    final injected = widget.testLogLoader;
+    if (injected != null) return injected;
+    // Ask for the page the server advertises it can return; a gateway that
+    // does not publish `max_log_limit` keeps its own default.
+    final limit = _capabilities?.maxLogLimit ?? 0;
+    return (sinceSeq) => widget.rooms!.log(
+      _roomId,
+      sinceSeq: sinceSeq,
+      limit: limit > 0 ? _capabilities!.effectiveLogLimit : null,
+    );
+  }
 
   GroupMessageSender get _sender =>
       widget.testSender ??
@@ -405,13 +445,19 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
     }
   }
 
-  /// Reads the backlog once, then switches to increments. A long room is
-  /// paged but bounded: the transcript is a chat, not an archive browser.
+  /// Reads the newest window of the room, then switches to increments.
+  ///
+  /// `groups.log` reads forward only, but `groups.state` reports the room's
+  /// latest seq, so the first page starts at the tail of the log instead of
+  /// seq 0: a long room opens on its newest events in one or two pages however
+  /// long its history is. A gateway that reports no `latest_seq` keeps the old
+  /// read-from-the-start behaviour.
   Future<void> _loadHistory() async {
+    final latest = _room.latestSeq;
+    var since = latest > _historyWindow ? latest - _historyWindow : 0;
     final collected = <GroupEvent>[];
-    var since = 0;
     var cursor = 0;
-    for (var page = 0; page < 5; page++) {
+    for (var page = 0; page < _historyPageCap; page++) {
       final loaded = await _logLoader(since);
       collected.addAll(loaded.events);
       if (loaded.cursor > 0) cursor = loaded.cursor;
@@ -429,7 +475,8 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
         ..addAll(collected.map((event) => event.seq));
       if (cursor > 0) _cursor = cursor;
     });
-    _scrollToBottom(animate: false);
+    _endAffordance.updatePosition(pixels: 0, maxScrollExtent: 0);
+    _scheduleEndAlignment();
   }
 
   Future<void> _tick() async {
@@ -451,12 +498,31 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
         for (final event in loaded.events)
           if (_seen.add(event.seq)) event,
       ];
+      // Follow the end only while the reader is there. Scrolled up, a new
+      // event must not yank them away; the end affordance counts it instead.
+      final follow = fresh.isEmpty ? false : _isNearTranscriptEnd;
+      if (fresh.isNotEmpty && !follow) {
+        for (final event in fresh) {
+          if (event.isRenderable && event.isMessage) {
+            _endAffordance.registerMaterializedMessage(willFollow: false);
+          }
+        }
+      }
       setState(() {
         _events.addAll(fresh);
         if (loaded.cursor > _cursor) _cursor = loaded.cursor;
         _error = null;
       });
-      if (fresh.isNotEmpty) _scrollToBottom();
+      if (fresh.isNotEmpty) {
+        if (follow) {
+          _scheduleEndAlignment();
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_scroll.hasClients) return;
+            _syncEndAffordance(_scroll.position, clearUnreadAtEnd: false);
+          });
+        }
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
@@ -479,18 +545,74 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
     }
   }
 
-  void _scrollToBottom({bool animate = true}) {
+  void _onScroll() {
     if (!_scroll.hasClients) return;
-    final target = _scroll.position.maxScrollExtent;
-    if (animate) {
-      _scroll.animateTo(
-        target,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
-    } else {
-      _scroll.jumpTo(target);
+    _syncEndAffordance(_scroll.position);
+  }
+
+  void _syncEndAffordance(
+    ScrollMetrics metrics, {
+    bool clearUnreadAtEnd = true,
+  }) {
+    // The transcript is a reversed list: offset 0 is the newest event, so the
+    // distance from its end is the scroll offset itself. Feed the same
+    // distance to the chat's end controller so its rules stay unchanged.
+    final changed = _endAffordance.updatePosition(
+      pixels: metrics.maxScrollExtent - metrics.pixels,
+      maxScrollExtent: metrics.maxScrollExtent,
+      clearUnreadAtEnd: clearUnreadAtEnd,
+    );
+    if (changed && mounted) setState(() {});
+  }
+
+  bool get _isNearTranscriptEnd {
+    if (!_scroll.hasClients) return true;
+    return _scroll.position.pixels <= _followThreshold;
+  }
+
+  /// Returns the transcript to its newest event (offset 0 of the reversed
+  /// list).
+  ///
+  /// A far `jumpTo` in a lazy list makes Flutter inflate and lay out every row
+  /// it passes — seconds of work and a flood of garbage for a big room — so a
+  /// jump past [_rebuildJumpThreshold] recreates the list at the end instead.
+  void _goToEnd() {
+    if (!_scroll.hasClients) {
+      _endAffordance.updatePosition(pixels: 0, maxScrollExtent: 0);
+      return;
     }
+    final position = _scroll.position;
+    if (position.pixels <= _rebuildJumpThreshold) {
+      if (position.pixels > 0) {
+        _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      }
+      _syncEndAffordance(position);
+      return;
+    }
+    _resetTranscriptScroll();
+  }
+
+  void _resetTranscriptScroll() {
+    final old = _scroll;
+    setState(() {
+      _transcriptEpoch += 1;
+      _scroll = _newScrollController();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    _endAffordance.updatePosition(pixels: 0, maxScrollExtent: 0);
+  }
+
+  /// Follows an event that just landed in the transcript, after the frame that
+  /// lays it out.
+  void _scheduleEndAlignment() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _goToEnd();
+    });
   }
 
   // ── Sending ────────────────────────────────────────────────────────────
@@ -543,7 +665,7 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
       final event = result.event;
       if (event != null && _seen.add(event.seq)) {
         setState(() => _events.add(event));
-        _scrollToBottom();
+        _scheduleEndAlignment();
       }
       unawaited(_pollLog());
       unawaited(_pollState());
@@ -1186,29 +1308,58 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
         ),
       );
     }
-    return ListView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.symmetric(
-        horizontal: HermesSpacing.md,
-        vertical: HermesSpacing.sm,
-      ),
-      itemCount: renderable.length,
-      itemBuilder: (context, index) {
-        final event = renderable[index];
-        if (event.isMessage) {
-          final previous = index == 0 ? null : renderable[index - 1];
-          return _PostTile(
-            event: event,
-            startsRound:
-                event.isUserMessage &&
-                previous != null &&
-                previous.isMessage &&
-                !previous.isUserMessage,
-          );
-        }
-        if (event.isTurn) return _TurnLine(event: event);
-        return _SystemLine(text: _systemText(context, event));
-      },
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) {
+              _syncEndAffordance(notification.metrics, clearUnreadAtEnd: false);
+              return false;
+            },
+            child: ListView.builder(
+              key: ValueKey('group-transcript-$_transcriptEpoch'),
+              controller: _scroll,
+              // Reversed: offset 0 is the newest event. A room opens at its
+              // latest post without jumping over (and laying out) the log, and
+              // new events land where the reader already is.
+              reverse: true,
+              padding: const EdgeInsets.symmetric(
+                horizontal: HermesSpacing.md,
+                vertical: HermesSpacing.sm,
+              ),
+              itemCount: renderable.length,
+              itemBuilder: (context, index) {
+                final position = renderable.length - 1 - index;
+                final event = renderable[position];
+                if (event.isMessage) {
+                  final previous = position == 0
+                      ? null
+                      : renderable[position - 1];
+                  return _PostTile(
+                    event: event,
+                    startsRound:
+                        event.isUserMessage &&
+                        previous != null &&
+                        previous.isMessage &&
+                        !previous.isUserMessage,
+                  );
+                }
+                if (event.isTurn) return _TurnLine(event: event);
+                return _SystemLine(text: _systemText(context, event));
+              },
+            ),
+          ),
+        ),
+        if (_endAffordance.isVisible)
+          Positioned(
+            right: HermesSpacing.md,
+            bottom: HermesSpacing.md,
+            child: ChatEndAffordance(
+              newMessageCount: _endAffordance.newMessageCount,
+              onPressed: _goToEnd,
+            ),
+          ),
+      ],
     );
   }
 
