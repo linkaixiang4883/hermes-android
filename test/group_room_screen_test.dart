@@ -77,6 +77,33 @@ GroupLogPage _page(List<GroupEvent> events, {int? cursor, bool hasMore = false})
   );
 }
 
+GroupEvent _logEvent(
+  int seq,
+  String kind, {
+  String eventId = '',
+  String? discussionId,
+  String? threadId,
+  String? status,
+  String? reasonCode,
+}) => GroupEvent(
+  seq: seq,
+  kind: kind,
+  status: status ?? '',
+  reasonCode: reasonCode ?? '',
+  discussionEventId: discussionId ?? '',
+  raw: {
+    'seq': seq,
+    'kind': kind,
+    if (eventId.isNotEmpty) 'event_id': eventId,
+    'payload': {
+      'discussion_event_id': ?discussionId,
+      'thread_id': ?threadId,
+      'status': ?status,
+      'reason_code': ?reasonCode,
+    },
+  },
+);
+
 Future<void> _pump(
   WidgetTester tester, {
   required GroupRoomStateLoader stateLoader,
@@ -435,7 +462,7 @@ void main() {
       ),
       stateLoader: () async => GroupRoomState(
         room: _room(),
-        driverStatus: const RoomDriverStatus(running: true),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
       ),
       logLoader: (_) async => _page([
         const GroupEvent(
@@ -450,7 +477,7 @@ void main() {
       },
     );
 
-    expect(find.text('Paused after the message limit'), findsOneWidget);
+    expect(find.text('Paused after the message limit'), findsNWidgets(2));
     await tester.tap(find.byKey(const ValueKey('group-continue')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -577,6 +604,433 @@ void main() {
     expect(find.textContaining('Who answers'), findsNothing);
   });
 
+  testWidgets('a pause whose source message is still the thread latest offers Continue', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        _logEvent(1, GroupEvent.messageUser, eventId: 'u1', threadId: 't1'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'u1',
+          threadId: 't1',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+      ]),
+    );
+    expect(find.byKey(const ValueKey('group-continue')), findsOneWidget);
+  });
+
+  testWidgets('a stop after the pause hides the stale Continue banner', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        _logEvent(1, GroupEvent.messageUser, eventId: 'u1', threadId: 't1'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'u1',
+          threadId: 't1',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+        _logEvent(3, GroupEvent.roomStopRequested),
+      ]),
+    );
+    expect(find.byKey(const ValueKey('group-continue')), findsNothing);
+  });
+
+  testWidgets('a roster change after the pause hides the Continue banner', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        _logEvent(1, GroupEvent.messageUser, eventId: 'u1', threadId: 't1'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'u1',
+          threadId: 't1',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+        _logEvent(3, GroupEvent.roomMembersChanged),
+      ]),
+    );
+    expect(find.byKey(const ValueKey('group-continue')), findsNothing);
+  });
+
+  testWidgets('a newer message in the same thread retires the pause', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        _logEvent(1, GroupEvent.messageUser, eventId: 'u1', threadId: 't1'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'u1',
+          threadId: 't1',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+        _logEvent(3, GroupEvent.messageUser, eventId: 'u2', threadId: 't1'),
+      ]),
+    );
+    expect(find.byKey(const ValueKey('group-continue')), findsNothing);
+  });
+
+  testWidgets('a stale pause does not resurface after a newer pause is continued', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        _logEvent(1, GroupEvent.messageUser, eventId: 'u-old', threadId: 't-old'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'u-old',
+          threadId: 't-old',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+        _logEvent(3, GroupEvent.roomStopRequested),
+        _logEvent(4, GroupEvent.messageUser, eventId: 'u-new', threadId: 't-new'),
+        _logEvent(
+          5,
+          GroupEvent.roomActivity,
+          discussionId: 'u-new',
+          threadId: 't-new',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+        _logEvent(6, GroupEvent.roomContinued, discussionId: 'u-new', threadId: 't-new'),
+      ]),
+    );
+    expect(find.byKey(const ValueKey('group-continue')), findsNothing);
+  });
+
+  testWidgets('settled activity stays out of the transcript', (tester) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (_) async => _page([
+        _userEvent(1, 'kick off'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'disc-1',
+          threadId: 't1',
+          status: 'settled',
+          reasonCode: 'silent_round',
+        ),
+      ]),
+    );
+
+    expect(find.textContaining('activity'), findsNothing);
+  });
+
+  testWidgets('a bounded pause reads as a paused line', (tester) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (_) async => _page([
+        _userEvent(1, 'kick off'),
+        _logEvent(
+          2,
+          GroupEvent.roomActivity,
+          discussionId: 'disc-1',
+          threadId: 't1',
+          status: 'bounded',
+          reasonCode: 'max_rounds',
+        ),
+      ]),
+    );
+
+    expect(find.text('Paused after the round limit'), findsOneWidget);
+  });
+
+  testWidgets('a roster change reads as added and removed members', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (_) async => _page([
+        GroupEvent(
+          seq: 1,
+          kind: GroupEvent.roomMembersChanged,
+          raw: {
+            'seq': 1,
+            'kind': GroupEvent.roomMembersChanged,
+            'payload': {
+              'previous_members': [
+                {'member_id': 'm1', 'handle': 'ada', 'display_name': 'Ada'},
+                {'member_id': 'm2', 'handle': 'linus'},
+              ],
+              'members': [
+                {'member_id': 'm2', 'handle': 'linus'},
+                {'member_id': 'm3', 'handle': 'grace', 'display_name': 'Grace'},
+              ],
+            },
+          },
+        ),
+      ]),
+    );
+
+    expect(find.text('Removed Ada · Added Grace'), findsOneWidget);
+  });
+
+  testWidgets('the paused banner stop confirms and posts groups.stop', (
+    tester,
+  ) async {
+    var stopped = 0;
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        const GroupEvent(
+          seq: 1,
+          kind: GroupEvent.roomActivity,
+          status: 'bounded',
+          discussionEventId: 'disc-1',
+        ),
+      ]),
+      stop: () async => stopped += 1,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('group-paused-stop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Stop'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(stopped, 1);
+  });
+
+  testWidgets('a send in flight blocks Continue', (tester) async {
+    final gate = Completer<GroupSendResult>();
+    String? continued;
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        const GroupEvent(
+          seq: 1,
+          kind: GroupEvent.roomActivity,
+          status: 'bounded',
+          discussionEventId: 'disc-1',
+        ),
+      ]),
+      sender: ({required eventId, required text}) => gate.future,
+      continueDiscussion: (discussionEventId) async {
+        continued = discussionEventId;
+      },
+    );
+
+    await tester.enterText(find.byType(TextField), 'hello team');
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('group-continue')));
+    await tester.pump();
+
+    expect(continued, isNull);
+
+    gate.complete(const GroupSendResult(accepted: true, event: null));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  });
+
+  testWidgets('a Continue in flight blocks send', (tester) async {
+    final gate = Completer<void>();
+    var sent = 0;
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        const GroupEvent(
+          seq: 1,
+          kind: GroupEvent.roomActivity,
+          status: 'bounded',
+          discussionEventId: 'disc-1',
+        ),
+      ]),
+      sender: ({required eventId, required text}) async {
+        sent += 1;
+        return const GroupSendResult(accepted: true, event: null);
+      },
+      continueDiscussion: (discussionEventId) => gate.future,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('group-continue')));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'hello team');
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+
+    expect(sent, 0);
+
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  });
+
+  testWidgets('a pause whose source is outside the window is still fenced by an in-window stop', (
+    tester,
+  ) async {
+    Future<void> pumpWith({required bool withStop}) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await _pump(
+        tester,
+        capabilities: const GroupCapabilities(
+          methods: ['groups.continue'],
+          methodsKnown: true,
+        ),
+        stateLoader: () async => GroupRoomState(
+          room: _room(),
+          driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+        ),
+        logLoader: (_) async => _page([
+          _logEvent(
+            10,
+            GroupEvent.messageUser,
+            eventId: 'u-other',
+            threadId: 't-other',
+          ),
+          if (withStop) _logEvent(11, GroupEvent.roomStopRequested),
+          _logEvent(
+            12,
+            GroupEvent.roomActivity,
+            discussionId: 'u-old',
+            threadId: 't-old',
+            status: 'bounded',
+            reasonCode: 'max_rounds',
+          ),
+        ]),
+      );
+    }
+
+    await pumpWith(withStop: true);
+    expect(find.byKey(const ValueKey('group-continue')), findsNothing);
+
+    await pumpWith(withStop: false);
+    expect(find.byKey(const ValueKey('group-continue')), findsOneWidget);
+  });
+
+  testWidgets('a new message opens its own thread', (tester) async {
+    final calls = <({String method, Map<String, dynamic> params})>[];
+    final rooms = GroupRoomsClient((method, params) async {
+      calls.add((method: method, params: params));
+      if (method == 'groups.send') {
+        return {'accepted': true, 'event': null};
+      }
+      return {'result': <String, dynamic>{}};
+    });
+    await _pump(
+      tester,
+      rooms: rooms,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.log'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (_) async => _page([_userEvent(1, 'kick off')]),
+    );
+
+    await tester.enterText(find.byType(TextField), 'hello team');
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final send = calls.singleWhere((call) => call.method == 'groups.send');
+    final payload = send.params['payload'] as Map<String, dynamic>;
+    expect(payload['thread_id'], send.params['event_id']);
+  });
+
   testWidgets('a continued discussion hides its bounded banner', (
     tester,
   ) async {
@@ -617,7 +1071,7 @@ void main() {
       ),
       stateLoader: () async => GroupRoomState(
         room: _room(),
-        driverStatus: const RoomDriverStatus(running: true),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
       ),
       logLoader: (_) async => _page([
         const GroupEvent(
@@ -630,7 +1084,7 @@ void main() {
       ]),
     );
 
-    expect(find.text('Paused after the round limit'), findsOneWidget);
+    expect(find.text('Paused after the round limit'), findsNWidgets(2));
   });
 
   testWidgets('the banner disappears after the continue budget is spent', (
@@ -675,7 +1129,7 @@ void main() {
       stateLoader: () async => GroupRoomState(
         room: _room(),
         driverStatus: const RoomDriverStatus(
-          running: true,
+          running: true, maxContinues: 5,
           pendingActions: [
             PendingRoomAction(
               kind: PendingRoomAction.kindDiscard,
@@ -700,6 +1154,54 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Discard'), findsNothing);
   });
 
+  testWidgets('missing max_continues hides the Continue banner', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      capabilities: const GroupCapabilities(
+        methods: ['groups.continue'],
+        methodsKnown: true,
+      ),
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true),
+      ),
+      logLoader: (_) async => _page([
+        const GroupEvent(
+          seq: 1,
+          kind: GroupEvent.roomActivity,
+          status: 'bounded',
+          discussionEventId: 'disc-1',
+        ),
+      ]),
+    );
+
+    expect(find.byKey(const ValueKey('group-continue')), findsNothing);
+  });
+
+  testWidgets('missing capabilities data does not hide Continue', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      stateLoader: () async => GroupRoomState(
+        room: _room(),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
+      ),
+      logLoader: (_) async => _page([
+        const GroupEvent(
+          seq: 1,
+          kind: GroupEvent.roomActivity,
+          status: 'bounded',
+          discussionEventId: 'disc-1',
+        ),
+      ]),
+    );
+
+    expect(find.byKey(const ValueKey('group-continue')), findsOneWidget);
+  });
+
   testWidgets('a host-seeded capability enables Continue without a read', (
     tester,
   ) async {
@@ -711,7 +1213,7 @@ void main() {
       ),
       stateLoader: () async => GroupRoomState(
         room: _room(),
-        driverStatus: const RoomDriverStatus(running: true),
+        driverStatus: const RoomDriverStatus(running: true, maxContinues: 5),
       ),
       logLoader: (_) async => _page([
         const GroupEvent(

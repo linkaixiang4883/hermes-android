@@ -2426,6 +2426,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String group_member_added(String member) {
+    return 'Added $member';
+  }
+
+  @override
+  String group_member_removed(String member) {
+    return 'Removed $member';
+  }
+
+  @override
   String get group_continued => 'Discussion continued';
 
   @override

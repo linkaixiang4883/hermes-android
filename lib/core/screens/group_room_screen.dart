@@ -150,7 +150,8 @@ class GroupRoomScreen extends StatefulWidget {
   /// Capabilities the host already read. When null the room reads them once.
   final GroupCapabilities? capabilities;
 
-  /// Discussion thread the message belongs to; defaults to the room id.
+  /// Discussion thread the message belongs to; defaults to the message's own
+  /// event id (desktop parity: each top-level message opens its own thread).
   final String? threadId;
 
   /// Desktop-matching cadence for the incremental log read.
@@ -307,7 +308,7 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
             text: text,
             threadId: widget.threadId?.trim().isNotEmpty == true
                 ? widget.threadId!.trim()
-                : _roomId,
+                : eventId,
           );
 
   GroupApprovalAction get _approval =>
@@ -634,7 +635,9 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
 
   Future<void> _send() async {
     final text = _composer.text.trim();
-    if (text.isEmpty || _sending || _room.isDisbanded) return;
+    if (text.isEmpty || _sending || _continuing || _menuBusy || _room.isDisbanded) {
+      return;
+    }
     // Same text after a failure = same message: keep its id so the server's
     // (room_id, event_id) idempotency collapses the retry instead of doubling.
     final eventId = _pendingText == text && _pendingEventId != null
@@ -713,8 +716,22 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
   bool _offers(String method) =>
       _capabilities != null && _capabilities!.supports(method);
 
+  /// Whether the pause banner can offer Continue.
+  ///
+  /// `driver_status.max_continues` only exists on runtimes that support
+  /// `groups.continue`, so its presence is the capability proof (desktop gates
+  /// on the same field). A capability map that could not be read (`null`) does
+  /// not hide the action; an explicit list without `groups.continue` does.
+  /// `discard` keeps the stricter [_offers] rule (it has no equivalent proof
+  /// field in the driver status).
+  bool _canContinue(RoomDriverStatus? driver) {
+    final caps = _capabilities;
+    if (caps != null && !caps.supports('groups.continue')) return false;
+    return driver != null && driver.maxContinues > 0;
+  }
+
   Future<void> _runContinue(GroupEvent event) async {
-    if (_continuing) return;
+    if (_continuing || _sending || _menuBusy) return;
     setState(() => _continuing = true);
     try {
       await _continue(event.discussionEventId);
@@ -956,11 +973,13 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
       body: Column(
         children: [
           if (_error != null && _bootstrapped) _buildErrorStrip(context),
-          if (bounded != null && _offers('groups.continue'))
+          if (bounded != null && _canContinue(driver))
             _BoundedBanner(
               reasonCode: bounded.reasonCode,
-              busy: _continuing,
+              busy: _continuing || _sending || _menuBusy,
               onContinue: () => unawaited(_runContinue(bounded)),
+              stopBusy: _menuBusy,
+              onStop: () => unawaited(_confirmStop()),
             ),
           if (driver != null) _buildPendingActions(context, driver),
           Expanded(child: _buildTranscript(context)),
@@ -1056,38 +1075,73 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
     );
   }
 
+  /// The newest bounded discussion the gateway would still accept Continue
+  /// for. Mirrors `gateway/hosted_room_router.py::paused_discussion`: a pause
+  /// stops being continuable once its own discussion moved on (a later
+  /// `room.continued`, or a settled outcome) or once a `room.stop_requested`,
+  /// a `room.members_changed` or a newer message in the same thread landed
+  /// after the discussion's own user message. Stale pauses must never
+  /// resurface once a newer one is continued.
   GroupEvent? _latestBoundedEvent(RoomDriverStatus? driver) {
-    final latest = <String, GroupEvent>{};
+    final bounded = <String, GroupEvent>{};
     final grants = <String, int>{};
+    final sourceSeq = <String, int>{};
+    final lastUserInThread = <String, int>{};
+    var lastFence = -1;
+    var windowStart = 0;
     for (final event in _events) {
+      if (windowStart == 0 || event.seq < windowStart) windowStart = event.seq;
+      if (event.isUserMessage) {
+        final eventId = _eventId(event);
+        if (eventId.isNotEmpty) sourceSeq[eventId] = event.seq;
+        final threadId = _threadId(event);
+        if (threadId.isNotEmpty &&
+            event.seq > (lastUserInThread[threadId] ?? -1)) {
+          lastUserInThread[threadId] = event.seq;
+        }
+        continue;
+      }
+      if (event.kind == GroupEvent.roomStopRequested ||
+          event.kind == GroupEvent.roomMembersChanged) {
+        if (event.seq > lastFence) lastFence = event.seq;
+        continue;
+      }
       final discussionId = event.discussionEventId;
       if (discussionId.isEmpty) continue;
-      if (event.isBounded) latest[discussionId] = event;
+      if (event.isBounded) {
+        bounded[discussionId] = event;
+      } else if (event.kind == GroupEvent.roomActivity) {
+        bounded.remove(discussionId);
+      }
       if (event.kind == GroupEvent.roomContinued) {
         grants[discussionId] = (grants[discussionId] ?? 0) + 1;
-        latest.remove(discussionId);
-      }
-      if (event.kind == GroupEvent.roomStopRequested) {
-        latest.clear();
-        grants.clear();
-      }
-      if (event.isUserMessage) {
-        final threadId = _threadId(event);
-        if (threadId.isNotEmpty) {
-          latest.removeWhere(
-            (_, bounded) => _threadId(bounded) == threadId,
-          );
-        }
+        bounded.remove(discussionId);
       }
     }
+    if (bounded.isEmpty) return null;
     final maxContinues = driver?.maxContinues ?? 0;
-    if (maxContinues > 0) {
-      latest.removeWhere(
-        (discussionId, _) => (grants[discussionId] ?? 0) >= maxContinues,
-      );
+    GroupEvent? newest;
+    for (final entry in bounded.entries) {
+      final event = entry.value;
+      // The source message may sit outside the loaded window: treat everything
+      // loaded as after the source so an in-window fence still applies.
+      final source = sourceSeq[entry.key] ?? (windowStart - 1);
+      if (lastFence > source) continue;
+      final threadId = _threadId(event);
+      if (threadId.isNotEmpty && (lastUserInThread[threadId] ?? -1) > source) {
+        continue;
+      }
+      if (maxContinues > 0 && (grants[entry.key] ?? 0) >= maxContinues) {
+        continue;
+      }
+      if (newest == null || event.seq > newest.seq) newest = event;
     }
-    if (latest.isEmpty) return null;
-    return latest.values.reduce((a, b) => a.seq >= b.seq ? a : b);
+    return newest;
+  }
+
+  String _eventId(GroupEvent event) {
+    final raw = event.raw['event_id'];
+    return raw == null ? '' : raw.toString().trim();
   }
 
   String _threadId(GroupEvent event) {
@@ -1280,7 +1334,12 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
     }
     final renderable = [
       for (final event in _events)
-        if (event.isRenderable) event,
+        if (event.isRenderable &&
+            !(event.kind == GroupEvent.roomActivity && !event.isBounded) &&
+            (event.isMessage ||
+                event.isTurn ||
+                _systemText(context, event).isNotEmpty))
+          event,
     ];
     if (renderable.isEmpty) {
       final members = _room.members.map((member) => member.label).toList();
@@ -1397,6 +1456,14 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
         return context.l10n.group_routed(ids.join(', '));
       }
     }
+    if (kind == GroupEvent.roomActivity) {
+      return event.reasonCode == 'max_rounds'
+          ? context.l10n.group_paused_rounds
+          : context.l10n.group_paused;
+    }
+    if (kind == GroupEvent.roomMembersChanged) {
+      return _memberChangeText(context, event);
+    }
     if (kind == GroupEvent.roomContinued) return context.l10n.group_continued;
     if (kind == GroupEvent.roomContextSet) {
       return context.l10n.group_context_updated;
@@ -1410,6 +1477,54 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
     ].join(' · ');
     final word = kind.split('.').last.replaceAll('_', ' ');
     return detail.isEmpty ? word : '$word · $detail';
+  }
+
+  /// "已移除 A · 已加入 B" for a roster change, diffed by member id. Empty when
+  /// the payload carries no usable roster (or nothing changed).
+  String _memberChangeText(BuildContext context, GroupEvent event) {
+    final payload = event.raw['payload'];
+    if (payload is! Map) return '';
+    final previous = payload['previous_members'];
+    final next = payload['members'];
+    if (previous is! List || next is! List) return '';
+
+    String labelOf(Object? row) {
+      if (row is! Map) return '';
+      for (final key in const ['display_name', 'handle', 'member_id']) {
+        final value = (row[key] ?? '').toString().trim();
+        if (value.isNotEmpty) return value;
+      }
+      return '';
+    }
+
+    Map<String, String> roster(List<Object?> rows) {
+      final out = <String, String>{};
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final id = (row['member_id'] ?? '').toString().trim();
+        if (id.isEmpty) continue;
+        final label = labelOf(row);
+        if (label.isNotEmpty) out[id] = label;
+      }
+      return out;
+    }
+
+    final before = roster(previous);
+    final after = roster(next);
+    final removed = [
+      for (final entry in before.entries)
+        if (!after.containsKey(entry.key)) entry.value,
+    ];
+    final added = [
+      for (final entry in after.entries)
+        if (!before.containsKey(entry.key)) entry.value,
+    ];
+    final parts = <String>[
+      if (removed.isNotEmpty)
+        context.l10n.group_member_removed(removed.join(', ')),
+      if (added.isNotEmpty) context.l10n.group_member_added(added.join(', ')),
+    ];
+    return parts.join(' · ');
   }
 
   Widget _buildComposer(BuildContext context) {
@@ -1444,7 +1559,9 @@ class _GroupRoomScreenState extends State<GroupRoomScreen> {
             ),
             const SizedBox(width: HermesSpacing.sm),
             IconButton.filled(
-              onPressed: _sending || disbanded ? null : () => unawaited(_send()),
+              onPressed: _sending || _continuing || _menuBusy || disbanded
+                  ? null
+                  : () => unawaited(_send()),
               tooltip: context.l10n.send,
               icon: _sending
                   ? const SizedBox.square(
@@ -1692,11 +1809,15 @@ class _BoundedBanner extends StatelessWidget {
   final String reasonCode;
   final bool busy;
   final VoidCallback onContinue;
+  final bool stopBusy;
+  final VoidCallback onStop;
 
   const _BoundedBanner({
     required this.reasonCode,
     required this.busy,
     required this.onContinue,
+    required this.stopBusy,
+    required this.onStop,
   });
 
   @override
@@ -1731,6 +1852,11 @@ class _BoundedBanner extends StatelessWidget {
               key: const ValueKey('group-continue'),
               onPressed: busy ? null : onContinue,
               child: Text(context.l10n.group_continue),
+            ),
+            TextButton(
+              key: const ValueKey('group-paused-stop'),
+              onPressed: stopBusy ? null : onStop,
+              child: Text(context.l10n.stop),
             ),
           ],
         ),

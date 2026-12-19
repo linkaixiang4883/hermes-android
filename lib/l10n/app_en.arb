@@ -734,6 +734,8 @@
   "group_info": "Group info",
   "group_assigned": "Assigned to {member}",
   "group_routed": "Assigned to {member} automatically",
+  "group_member_added": "Added {member}",
+  "group_member_removed": "Removed {member}",
   "group_continued": "Discussion continued",
   "group_context_updated": "Room settings updated",
   "@group_working": {
@@ -757,6 +759,20 @@
     }
   },
   "@group_routed": {
+    "placeholders": {
+      "member": {
+        "type": "String"
+      }
+    }
+  },
+  "@group_member_added": {
+    "placeholders": {
+      "member": {
+        "type": "String"
+      }
+    }
+  },
+  "@group_member_removed": {
     "placeholders": {
       "member": {
         "type": "String"

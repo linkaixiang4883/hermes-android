@@ -2346,6 +2346,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String group_member_added(String member) {
+    return '已加入 $member';
+  }
+
+  @override
+  String group_member_removed(String member) {
+    return '已移除 $member';
+  }
+
+  @override
   String get group_continued => '讨论已继续';
 
   @override
@@ -5191,6 +5201,16 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String group_routed(String member) {
     return '已自动指派给 $member';
+  }
+
+  @override
+  String group_member_added(String member) {
+    return '已加入 $member';
+  }
+
+  @override
+  String group_member_removed(String member) {
+    return '已移除 $member';
   }
 
   @override

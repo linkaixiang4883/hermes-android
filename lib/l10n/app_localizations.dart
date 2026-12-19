@@ -4123,6 +4123,18 @@ abstract class AppLocalizations {
   /// **'Assigned to {member} automatically'**
   String group_routed(String member);
 
+  /// No description provided for @group_member_added.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {member}'**
+  String group_member_added(String member);
+
+  /// No description provided for @group_member_removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {member}'**
+  String group_member_removed(String member);
+
   /// No description provided for @group_continued.
   ///
   /// In en, this message translates to:

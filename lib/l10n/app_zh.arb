@@ -665,6 +665,8 @@
   "group_info": "群组信息",
   "group_assigned": "已指派给 {member}",
   "group_routed": "已自动指派给 {member}",
+  "group_member_added": "已加入 {member}",
+  "group_member_removed": "已移除 {member}",
   "group_continued": "讨论已继续",
   "group_context_updated": "房间设置已更新",
   "yolo_mode": "YOLO 模式",

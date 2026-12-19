@@ -4,6 +4,34 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.10] - 2026-12-19
+
+### Build 3019
+
+- Android versionCode base is `3019` (arm64 effective `30192`); a patch
+  release on the fork-owned 3.3 line.
+
+### Group Chats
+
+- Fixed the paused-discussion banner: `_latestBoundedEvent` now mirrors the
+  gateway's `paused_discussion` (source-seq fence with stop, roster changes
+  and newer same-thread messages; non-bounded activity clears the pause), so
+  a stale bound no longer reappears after Continue, Stop or a new message.
+- Continue is offered only when `driver_status.max_continues > 0` and the
+  capability list does not explicitly reject it (a missing capability map no
+  longer hides it); the banner now also carries Stop, and Continue, send and
+  Stop are mutually exclusive while one is in flight.
+- Settled `room.activity` rows leave the transcript, bounded pauses read as a
+  localized sentence, and `room.members_changed` renders as a localized
+  removed/added line (two new ARB keys).
+- A pause whose source message sits outside the newest-500 window is fenced by
+  everything loaded, and a new top-level message now defaults its
+  `thread_id` to its own event id (desktop parity).
+
+### Maintenance
+
+- 1981 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.9] - 2026-12-15
 
 ### Build 3018
