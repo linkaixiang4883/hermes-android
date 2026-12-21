@@ -1014,5 +1014,24 @@
   "user_todo_mark_complete": "Mark complete",
   "user_todo_reopen_action": "Reopen",
   "user_todo_archive_action": "Archive",
-  "user_todo_view": "View"
+  "user_todo_view": "View",
+  "mobile_connector_unavailable": "Hermes Mobile plugin not installed or not enabled",
+  "mobile_connector_ready": "{version} · protocol v{protocol} · {state}",
+  "@mobile_connector_ready": {
+    "description": "Hermes Mobile connector plugin version, protocol version and state.",
+    "placeholders": {
+      "version": {"type": "String"},
+      "protocol": {"type": "int"},
+      "state": {"type": "String"}
+    }
+  },
+  "mobile_connector_not_paired": "Not paired · push not configured",
+  "mobile_connector_paired": "Gateway paired ({source}) · this app has no push yet",
+  "@mobile_connector_paired": {
+    "description": "Gateway-side pairing source; this app has no push receiver yet.",
+    "placeholders": {
+      "source": {"type": "String"}
+    }
+  },
+  "mobile_connector_error": "Could not read connector status"
 }

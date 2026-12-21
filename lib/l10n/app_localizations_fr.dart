@@ -2962,4 +2962,24 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get user_todo_view => 'View';
+
+  @override
+  String get mobile_connector_unavailable =>
+      'Hermes Mobile plugin not installed or not enabled';
+
+  @override
+  String mobile_connector_ready(String version, int protocol, String state) {
+    return '$version · protocol v$protocol · $state';
+  }
+
+  @override
+  String get mobile_connector_not_paired => 'Not paired · push not configured';
+
+  @override
+  String mobile_connector_paired(String source) {
+    return 'Gateway paired ($source) · this app has no push yet';
+  }
+
+  @override
+  String get mobile_connector_error => 'Could not read connector status';
 }

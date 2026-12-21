@@ -848,7 +848,14 @@ class DesktopGatewayClient implements SlashCommandGateway {
     final bindingChanged =
         _gatewaySessionIds[mobileSessionId] != binding.runtimeSessionId ||
         _storedSessionIds[mobileSessionId] != binding.storedSessionId;
+    // Re-insert so the most recently bound row is the last one seen by
+    // _mobileSessionIdFor's "newest list row wins" scan: re-opening an older
+    // lineage tip must hand the chat's events back to it.
+    _gatewaySessionIds.remove(mobileSessionId);
     _gatewaySessionIds[mobileSessionId] = binding.runtimeSessionId;
+    // The same touch for the stored map: a reconnect replays its keys in
+    // order (_rebindStoredSessions), so the newest row has to stay last there.
+    _storedSessionIds.remove(mobileSessionId);
     _storedSessionIds[mobileSessionId] = binding.storedSessionId;
     _rememberAuthorityFence(mobileSessionId, binding);
     final resumedYolo = binding.resumed?.info['yolo'];
@@ -1412,9 +1419,23 @@ class DesktopGatewayClient implements SlashCommandGateway {
       // newer binding must survive this 404.
       if (_gatewaySessionIds[mobileSessionId] == previousRuntime) {
         _gatewaySessionIds.remove(mobileSessionId);
+        _forgetStoredKeyIfUnreferenced(mobileSessionId);
         _publishLiveTurn(mobileSessionId, null);
       }
     }
+  }
+
+  /// Drops [mobileSessionId]'s stored key once no other bound row needs it.
+  ///
+  /// A draft alias and its stored row can share one stored id, so the entry
+  /// only goes when nothing else still references it.
+  void _forgetStoredKeyIfUnreferenced(String mobileSessionId) {
+    final stored = _storedSessionIds[mobileSessionId];
+    if (stored == null) return;
+    final stillUsed = _gatewaySessionIds.keys.any(
+      (key) => key != mobileSessionId && _storedSessionIds[key] == stored,
+    );
+    if (!stillUsed) _storedSessionIds.remove(mobileSessionId);
   }
 
   /// The dashboard client backing this gateway's auth/ticket flow.
@@ -1770,6 +1791,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
             },
           )
           ..onRuntimeBound = (localSessionId, runtimeSessionId) {
+            _gatewaySessionIds.remove(localSessionId);
             _gatewaySessionIds[localSessionId] = runtimeSessionId;
           };
   }
@@ -2263,22 +2285,69 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// id to route a tap back to this chat.
   void adoptServerRequest(String requestId, String mobileSessionId) {
     if (!_serverRequests.containsKey(requestId)) return;
-    if (_serverRequestMobileSessionIds[requestId] == mobileSessionId) return;
+    final previous = _serverRequestMobileSessionIds[requestId];
+    if (previous == mobileSessionId) return;
     _serverRequestMobileSessionIds[requestId] = mobileSessionId;
+    if (previous != null &&
+        _serverApprovalByMobileSession[previous] == requestId) {
+      _serverApprovalByMobileSession.remove(previous);
+      _serverApprovalByMobileSession[mobileSessionId] = requestId;
+    }
     _publishPendingPrompts();
+  }
+
+  /// Every mobile id bound to the same runtime session as [mobileSessionId].
+  ///
+  /// One runtime can be reachable under several rows (a compressed lineage's
+  /// chat root and its list rows). A prompt registered before a row was bound
+  /// carries the alias that resolved back then, so clearing or queueing by one
+  /// alias has to cover them all.
+  Set<String> _mobileAliasesFor(String mobileSessionId) {
+    final runtime = _gatewaySessionIds[mobileSessionId];
+    if (runtime == null || runtime.isEmpty) return {mobileSessionId};
+    final aliases = <String>{mobileSessionId};
+    for (final entry in _gatewaySessionIds.entries) {
+      if (entry.value == runtime) aliases.add(entry.key);
+    }
+    return aliases;
+  }
+
+  /// The active approval for [mobileSessionId], looked up across its aliases.
+  String? _activeApprovalFor(String mobileSessionId) {
+    final direct = _serverApprovalByMobileSession[mobileSessionId];
+    if (direct != null) return direct;
+    for (final alias in _mobileAliasesFor(mobileSessionId)) {
+      final id = _serverApprovalByMobileSession[alias];
+      if (id != null) return id;
+    }
+    return null;
   }
 
   String? _mobileSessionIdFor(String? gatewaySessionId) {
     if (gatewaySessionId != null && gatewaySessionId.isNotEmpty) {
+      String? listRow;
+      String? canonical;
       String? fallback;
       for (final entry in _gatewaySessionIds.entries) {
         if (entry.value != gatewaySessionId) continue;
-        // A runtime can be reachable under a local draft id and its stored
-        // list key. Prefer the key that is also the stored id: that is the
-        // identity the list and mounted chat use.
-        if (entry.key == _storedSessionIds[entry.key]) return entry.key;
-        fallback ??= entry.key;
+        if (entry.key != _storedSessionIds[entry.key]) {
+          // A draft (or other alias) whose stored id is the runtime itself:
+          // never the identity a mounted chat or the list uses.
+          fallback ??= entry.key;
+        } else if (entry.key == gatewaySessionId) {
+          // The session's own canonical id (the watcher's activateSession
+          // binds the stored key it was handed — the chat root — to itself).
+          canonical ??= entry.key;
+        } else {
+          // Another stored-key row for the same runtime: a compressed
+          // lineage's list row (its tip). That row is what the list and the
+          // mounted chat use, so it outranks the canonical id; the most
+          // recently bound row wins (see _rememberBinding's re-insert).
+          listRow = entry.key;
+        }
       }
+      if (listRow != null) return listRow;
+      if (canonical != null) return canonical;
       if (fallback != null) return fallback;
     } else if (_gatewaySessionIds.length == 1) {
       return _gatewaySessionIds.keys.single;
@@ -2359,7 +2428,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
         _publishPendingPrompts();
         return true;
       }
-      final previous = _serverApprovalByMobileSession[scopedSession];
+      final previous = _activeApprovalFor(scopedSession);
       if (previous != null && previous != requestId) {
         // One approval route per session on screen: QUEUE the second instead
         // of rejecting it (a rejection withdraws it for everyone). The event
@@ -2463,9 +2532,10 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// Routes the next queued approval for a session to its mounted screen.
   void _dispatchQueuedApproval(String mobileSessionId) {
     if (!_acceptsAnyAsyncEvent(mobileSessionId)) return;
-    if (_serverApprovalByMobileSession[mobileSessionId] != null) return;
+    if (_activeApprovalFor(mobileSessionId) != null) return;
+    final aliases = _mobileAliasesFor(mobileSessionId);
     for (final entry in _serverRequestMobileSessionIds.entries) {
-      if (entry.value != mobileSessionId) continue;
+      if (!aliases.contains(entry.value)) continue;
       final request = _serverRequests[entry.key];
       if (request == null || request.method != 'approval') continue;
       _serverApprovalByMobileSession[mobileSessionId] = entry.key;
@@ -2551,7 +2621,9 @@ class DesktopGatewayClient implements SlashCommandGateway {
     // here is what lets an approval for that chat find its mobile identity, and
     // `open_requests` is the server's replay of prompts raised while the phone
     // was not attached (a missed approval is otherwise invisible until timeout).
+    _gatewaySessionIds.remove(sessionId);
     _gatewaySessionIds[sessionId] = runtimeId;
+    _storedSessionIds.remove(sessionId);
     _storedSessionIds[sessionId] =
         payload['session_key']?.toString().trim().isNotEmpty == true
         ? payload['session_key'].toString().trim()
@@ -2612,9 +2684,10 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// notification and an Activity row forever, and replaying it on the next
   /// chat mount would show a dead card that blocks the composer.
   void dismissPromptsForSession(String mobileSessionId) {
+    final aliases = _mobileAliasesFor(mobileSessionId);
     final requestIds = <String>[
       for (final entry in _serverRequestMobileSessionIds.entries)
-        if (entry.value == mobileSessionId) entry.key,
+        if (aliases.contains(entry.value)) entry.key,
     ];
     if (requestIds.isEmpty) return;
     final cancels = <StreamEvent>[];
@@ -2631,7 +2704,9 @@ class DesktopGatewayClient implements SlashCommandGateway {
       }
       _forgetServerRequest(requestId, dispatchQueued: false, publish: false);
     }
-    _serverApprovalByMobileSession.remove(mobileSessionId);
+    for (final alias in aliases) {
+      _serverApprovalByMobileSession.remove(alias);
+    }
     _publishPendingPrompts();
     for (final cancel in cancels) {
       _dispatchAsyncEvent(mobileSessionId, cancel);
@@ -2671,10 +2746,11 @@ class DesktopGatewayClient implements SlashCommandGateway {
         .where((id) => id.isNotEmpty)
         .toSet();
     final matches = <String>[];
+    final aliases = _mobileAliasesFor(mobileSessionId);
     for (final entry in _serverRequests.entries) {
       final request = entry.value;
       final requestMobile = _serverRequestMobileSessionIds[entry.key];
-      if (requestMobile != null && requestMobile != mobileSessionId) {
+      if (requestMobile != null && !aliases.contains(requestMobile)) {
         continue;
       }
       final paramsId = request.params['request_id']?.toString().trim() ?? '';
@@ -2765,7 +2841,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
   /// queued UI callback prove the request was not answered by another route
   /// before it opens a stale approval dialog.
   bool ownsApprovalRequest(String sessionId, {String? requestId}) {
-    final activeRequestId = _serverApprovalByMobileSession[sessionId];
+    final activeRequestId = _activeApprovalFor(sessionId);
     return activeRequestId != null &&
         (requestId == null || activeRequestId == requestId) &&
         _serverRequests[activeRequestId]?.method == 'approval';
@@ -2854,7 +2930,7 @@ class DesktopGatewayClient implements SlashCommandGateway {
     String? serverRequestId,
   }) async {
     final effectiveRequestId =
-        serverRequestId ?? _serverApprovalByMobileSession[sessionId];
+        serverRequestId ?? _activeApprovalFor(sessionId);
     final serverRequest = effectiveRequestId == null
         ? null
         : _serverRequests[effectiveRequestId];

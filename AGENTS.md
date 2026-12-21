@@ -1,14 +1,15 @@
 # hermes-android 维护手册（AGENTS.md）
 
-本仓库是 Hermes Android 客户端的 fork，维护中文体验增强与上游未覆盖的修复。当前发布线 **V3**（`3.3.10+3019`），开发分支 **V3-dev**；协议基线 **Hermes Webapp / gateway listener（兼容 legacy dashboard）**。本文件只记录当前可执行的规则、命令、不变量和坑；发布历史见 `CHANGELOG.md`，机制细节见项目技能。
+本仓库是 Hermes Android 客户端的 fork，维护中文体验增强与上游未覆盖的修复。当前发布线 **V3**（`3.3.11+3020`），开发分支 **V3-dev**；协议基线 **Hermes Webapp / gateway listener（兼容 legacy dashboard）**。本文件只记录当前可执行的规则、命令、不变量和坑；发布历史见 `CHANGELOG.md`，机制细节见项目技能。
 
 ## 1. 项目概览
 
 - Flutter Android 客户端：通过一个 Desktop Gateway JSON-RPC 连接完成文本、图片、文件、审批、clarify、通知与会话恢复。
 - 技术栈：Flutter 3.44 / Dart `^3.12`、Riverpod、go_router、`web_socket_channel`、`flutter_localizations`。
 - 传输：**desktop 连接以 Hermes Webapp / gateway listener 为基线**（`gateway.ready.session_authority=true`，Webapp 可占用 `9119` 或默认 `9120`；同源 REST）；legacy `hermes dashboard` 仅作兼容分支。8642 `api_server` **已废弃**，只保留历史 API-key 兼容，不再新增功能或新连接。
-- 当前版本：`3.3.10+3019`；arm64 有效 versionCode `30192`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
+- 当前版本：`3.3.11+3020`；arm64 有效 versionCode `30202`；包名 `com.hermesagent.hermes_android`（debug 后缀 `.dev`）。
 - 0.23.2 兼容批次已落地：REST mutation fence、生命周期事件、Projects 缓存与列表刷新修复；当前门禁见 §9。
+- 3.3.11 已发布（2026-12-21，build 3020，tag `v3.3.11`）：压缩链（lineage）会话实时事件路由修复（`_mobileSessionIdFor` 三层候选 + `_rememberBinding` touch）、外部跟随补历史/保留流式文本、prompt/审批按别名集合清场；设置页「通知」分区新增 Hermes Mobile 插件只读状态卡（`MobileConnectorClient` + `MobileConnectorStatusCard`，Phase A）。
 - 3.3.10 已发布（2026-12-19，build 3019，tag `v3.3.10`）：群聊暂停/继续与 Desktop 对齐——修旧 bounded 横幅在继续/停止/新消息后复现的 fence bug（`_latestBoundedEvent` 镜像 server `paused_discussion`）、Continue 横幅改按 `driver.maxContinues>0` + capability 未明确拒绝判定、转写 settled activity 隐藏 / bounded 本地化 / `members_changed` 本地化、横幅加 Stop、Continue↔Send↔Stop 互斥、窗口外源消息 fence 回退窗口起点−1、新消息 `thread_id` 默认 = `eventId`（对齐 desktop）。
 - 3.3.9 已发布（2026-12-15，build 3018，tag `v3.3.9`）：托管群聊房间新增回末按钮（复用 `ChatEndAffordance`）、转写改 reverse `ListView.builder` 并修远距离 `jumpTo` 内存尖峰（5000 条 3.1s/600MB、20000 条被 LMK 杀 → 20000 条 build_max 4ms/堆 34.8MB）、开场按 `groups.state` 的 `latest_seq` 读最新 500 条窗口（`since_seq=max(0,latest-500)`，最多 6 页）。
 - 3.3.8（2026-12-09，build 3017，tag `v3.3.8`）修复 MEDIA/文件下载被 20s RPC 总超时掐断：改为流式读取，响应头 60s、正文 2min 空闲超时。3.3.7（2026-12-09，build 3016，tag `v3.3.7`）包含 Hermes 1.0.0 authority 图片附件与 Stop `hold_queue` 修复。历史批次与发布内容见 `CHANGELOG.md`。
@@ -81,7 +82,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 |---|---|---|
 | `main` | 上游镜像 | 只允许快进：`git switch main && git merge --ff-only upstream/main`；禁止手改、禁止在 main 开发 |
 | `V2` | 2.x 稳定线（2.1.33） | 冻结；不加新功能，未经用户许可不得改写 |
-| `V3` | fork 3.x 发布线（当前 3.3.10） | 只接受 V3-dev 的 squash；历史线性；**只有这里的发布合入可改版本号** |
+| `V3` | fork 3.x 发布线（当前 3.3.11） | 只接受 V3-dev 的 squash；历史线性；**只有这里的发布合入可改版本号** |
 | `V3-dev` | 3.x 开发分支 | 日常提交，WIP 不限；**永不推远端**；**不得改版本号** |
 
 一次功能的标准动作：
@@ -94,15 +95,15 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 版本规则（防爆炸）：
 
 - **只有 `V3-dev → V3` 的发布合入可以修改版本号**。`V3-dev` 上的功能、文档、WIP 提交一律不得改 `pubspec.yaml` 的 `version`、两个 workflow 的 `REQUIRED_BASE_VERSION_CODE`、`test/release_identity_test.dart`，也不得改 README/CHANGELOG 的当前版本号。
-- 每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3019`；arm64 = base×10+2 = `30192`），且只在发布合入时 `+1`；不发版就完全不动版本号。
+- 每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3020`；arm64 = base×10+2 = `30202`），且只在发布合入时 `+1`；不发版就完全不动版本号。
 - `3.2.8` 是最后一个与上游对齐的 `versionName`；之后 V3 的 `versionName` 由 fork 自主决定，但同样只能在发布合入时修改，不能在 `V3-dev` 提前写。
 - 改版本号必须同步 `pubspec.yaml`、`.github/workflows/release.yml`、`.github/workflows/pr-quality.yml`、`test/release_identity_test.dart`、README/CHANGELOG；不要只改一处。
 - 版本号爆炸的典型来源：每个功能/提交都 bump、反复 squash 重写时重复 bump、跟着上游 tag 改 `versionName`；全部禁止。
 - **发布只交付本地 `release-apks/` APK，不创建 GitHub Release**；`release.yml` 仅做构建/验证/artifact 上传。
 - 本地发布包：从干净 `V3` / `HEAD == tag` 执行 `flutter build apk --release --split-per-abi`，用 `C:/Users/<user>/.android/debug.keystore` 补签（当前 fork 测试包；正式发布须匹配已安装签名），`apksigner verify --print-certs` + `aapt2 dump badging` 核对 arm64 `base×10+2`，产物复制到 `release-apks/hermes-android-<version>-<base>-<abi>.apk`。
 - 发布 APK 只能从 `V3` 的发布提交构建：构建前确认 `git status` 干净、`HEAD == tag`；`V3-dev` 的构建只用于本地验证，不能分发（否则会出现同 versionName 但含未发布代码的包）。
-- 从上游包切到 fork 时注意：上游 `v3.2.8` 是 base `3036` / arm64 `30362`，高于 fork 的 `3019`/`30192`，且签名不同；必须先卸载上游包再安装 fork APK。
-- 版本 tag 只在**发布**合入 V3 后打（当前 `v3.3.10` = build 3019；历史 `v3.3.9` = build 3018，`v3.3.8` = build 3017，`v3.3.7` = build 3016，`v3.3.6` = build 3015，`v3.3.5` = build 3014，`v3.3.4` = build 3013，`v3.3.3` = build 3012，`v3.3.2` = build 3011，`v3.3.1` = build 3010，`v3.3.0` = build 3009，`v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
+- 从上游包切到 fork 时注意：上游 `v3.2.8` 是 base `3036` / arm64 `30362`，高于 fork 的 `3020`/`30202`，且签名不同；必须先卸载上游包再安装 fork APK。
+- 版本 tag 只在**发布**合入 V3 后打（当前 `v3.3.11` = build 3020；历史 `v3.3.10` = build 3019，`v3.3.9` = build 3018，`v3.3.8` = build 3017，`v3.3.7` = build 3016，`v3.3.6` = build 3015，`v3.3.5` = build 3014，`v3.3.4` = build 3013，`v3.3.3` = build 3012，`v3.3.2` = build 3011，`v3.3.1` = build 3010，`v3.3.0` = build 3009，`v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
 - CI：`.github/workflows/pr-quality.yml` 跑 analyze/test + versionCode 门禁（`main` 只校验升级 floor，`V3`/`V3-dev` 校验 base）；`release.yml` 仅 `workflow_dispatch`，有 keystore 才产签名包，无 keystore 产 debug 验证包（tag ref 才拒绝）。PR 只对 `main`/`V3`，`V3-dev` 不推远端。
 - 上游策略：**v2.1.20+ 不整条 merge 上游**；`main` 只做对照镜像，按特性移植。发布历史写入 `CHANGELOG.md`。
 - 根 `.gitattributes` 统一 LF（`* text=auto eol=lf`；二进制单独 `binary`；`*.bat/*.cmd/*.ps1` 强制 CRLF）。改换行策略前先看 `git ls-files --eol`。
@@ -172,6 +173,13 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 - user-todo 页面已含新建/编辑/删除、搜索 `q`、项目过滤、offset 翻页；`UserTodoClient.create/update` 的 PATCH 不含 `project`（服务端 ItemPatch 无此字段），due_at 清空用 `clearDue`。
 - user-todo 写路径细节：编辑只发送实际改动的 title/detail；due_at 用本地午夜 epoch 秒（避免服务器时区偏一天）；create 的 404 映射「插件未启用」；More 在 idle/loading 先刷新、不跳 Settings；Dashboard 登录失败抛 typed 401。
 
+### 5.6 Hermes Mobile 插件（hermes-mobile-app-connector）
+
+- 官方默认 dashboard 插件（v2.0.4，`requires_hermes >= 0.23.6`）：push 平台 + 12 个 lifecycle hooks（manifest `provides_hooks` 列 13 个名字）+ 16 个 `mobile_device` 工具；`tab.hidden: true`，不在 `/api/dashboard/plugins` 列表里；配对数据在 `plugin-data/hermes-mobile-push/`（未配对时只有 `preview_key`/`preview_key.lock`，无 `pairing.json`）。
+- 状态探测直接打 `/api/plugins/hermes-mobile-app-connector/setup`（`protocol_version`/`plugin_version`/`state`/`profiles`）与 `pair`（`paired`/`install_id`/`relay_url`/`source`/`notifications_ready`）；**404 只在 `detail` 为 `Not Found`（路由未挂载）时算未安装/未启用——带 `profile` 的未知 profile 404（`detail: "Profile '…' does not exist."`）按错误抛；401 是未登录（`no_cookie`）不是 404**；`/setup` 不带 `profile` query。客户端 `MobileConnectorClient`（`lib/core/services/mobile_connector_client.dart`，`setup`/`pairStatus`/`pair`/`unpair`）；`unpair()` 必须 DELETE 后再 `pairStatus()` 重读（`DashboardClient.apiDelete` 丢响应体）。
+- 设置页「通知」分区的只读状态卡 `MobileConnectorStatusCard`（`lib/core/widgets/mobile_connector_status_card.dart`）复用 `_SettingsScreenState._client` + `profile: widget.connection.gatewayProfile`，不新建 `DashboardClient`；5 个 ARB key `mobile_connector_*`（en/zh/zh_Hans）。`pair`/`unpair` 方法有但**不暴露 UI**（`POST /pair` 必填 https `relay_url`）。
+- 未做（另开计划 + G2）：设备能力（`PUT /devices` + 35s 租约轮询，官方文档标注 Device Access 尚未启用，Android 无 reminders）与推送（需自建 relay + FCM + AES-256-GCM 解密，AAD `hermes-preview-v1:` + `install_id`；与本地通知事件重叠需设计去重）。
+
 ## 6. 关键不变量（改传输/聊天前必读）
 
 1. **重连必须复用同一 `WsClient`**：`rotateTicket` 换单次票；重连/掉线路径绝不 `close()`——close 会清水位/replay 代际。
@@ -183,6 +191,7 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 7. **外部回合接驳**：陌生流帧（非跟随、非本地提交）→ 单飞 `resume(refresh:true)`；服务端本就扇出，缺的只是快照。
 8. **跟随贴底**：`_enterFollowMode` 首入 `beginStreaming`（重入保留用户位置），`_exitFollowMode` 以 `endStreaming` 收口。
 9. **审批生命周期**：终帧（`message.complete`/`turn.end`/`turn.error`）清本会话 blocking prompts；跨客户端应答服务端不会发撤销帧，App 侧自愈；不要用 registry key 当 wire id。
+10. **压缩链事件路由**：`_mobileSessionIdFor` 三层排序——非 runtime 的 stored-key 行（lineage tip/列表行）> 会话自己的 canonical id > draft 等非 stored 别名；`_rememberBinding` 重绑要移到末尾（最新打开的列表行胜出）。canonical 先命中会让聊天页 `_isMySession` 全 false、事件全丢（不显示/不退出跟随/卡运行中）；外部跟随无 `inflight.user` 时补一次历史读取，并用 `_followStreamedText` 保留已流式的助手文本（只在重放同一快照时兜底，`identical(projection, _followProjectionSource)`）。prompt 清场/审批队列按别名集合匹配（`_mobileAliasesFor` / `_activeApprovalFor`），否则 root 注册的 prompt 在 tip 路由下清不掉。
 
 ## 7. overlay 守卫（不要为了补 UI 重写）
 
@@ -219,7 +228,7 @@ V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）�
 
 ## 9. 测试与 QA
 
-- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **1981**（3.3.10 发布基线；3.3.9 基线 1966 + 群聊暂停/继续对齐 desktop 15（fence 5 + T01–T07 10）；3.3.8 基线 1959（+群聊 7：回末按钮/内存修复/最新窗口）；3.3.7 为 1957，3.3.6 为 1954，3.3.5 为 1949，3.3.4 为 1931；不要仅凭数量判断用例完整性）。
+- 当前门禁：`flutter analyze --no-pub --fatal-infos` **0**；`flutter test --no-pub` **2010**（3.3.11 发布基线；3.3.10 基线 1990 + Hermes Mobile 插件状态卡 20 = 客户端 14 + 卡片 6；3.3.9 基线 1966 + 群聊暂停/继续对齐 desktop 15（fence 5 + T01–T07 10）；3.3.8 基线 1959（+群聊 7：回末按钮/内存修复/最新窗口）；3.3.7 为 1957，3.3.6 为 1954，3.3.5 为 1949，3.3.4 为 1931；不要仅凭数量判断用例完整性）。
 - 2026-12-15 群聊转写内存/帧耗实测（Pixel_10、profile、合成房间）：reverse 列表修复后 5000 条开场 build_max 2ms、PSS 128MB、堆 16.9MB；20000 条 build_max 4ms、PSS 177MB、堆 34.8MB（≈1.2KB/条）、滑动 build≤5ms；修复前 20000 条一次读入 + `jumpTo` 峰值 2.4GB 被 LMK 杀。`groups.log` 单页上限 500 条/2MB；App 开场按 `latest_seq` 读最新 500 条窗口（最多 6 页），真实 `maccms项目群`（490 条）实测堆 +1.7MB / PSS 高水位 +23MB、加载 build_max 10ms。
 - 2026-12-15 群聊最新窗口/回末按钮模拟器 QA（Pixel_10 profile，harness 给合成 1200 条房间 + 真实 `maccms项目群` 490 条导出）：1200 条房间首调 `since_seq=700`、5 页到 1200、开场即最新（post 1200 可见）；上滑出现 `↓ Latest`，点击回最新并隐藏按钮（build_max 17ms/点击 3 帧）；490 条房间 `since=0` 5 页全量、标题与最新活动行正常、无报错。**未连真实网关**（harness 喂导出数据，非整机登录回归）。
 - `test_driver` QA：必须 `--target=test_driver/app.dart`；先 `mcp__dart__dtd` 连接，再 `flutter_driver_command get_health` 确认 `{status:ok}`。
@@ -234,6 +243,7 @@ V3 UI 壳：10 套配色、5 目的地（Chats/Crons/Projects/Activity/More）�
 - 2026-12-09 下载超时修复（3.3.8，`ef25488d`）：`remote_files_client_test` 覆盖慢速流不设总超时、正文空闲超时；全量 1959 通过；尚未真机验证（等待用户实测）。
 - 3.3.3 / Load more 模拟器 QA（2026-12-01，Pixel_10，发布前 debug `3.3.2-dev` / code 3011）：压缩会话上翻出现 `加载更多…`，连续加载两页后按钮消失，未见重复或崩溃；首启曾报一次 `workspace-sessions load failed`，冷启无复现。
 - 2026-12-08 后台完成系统事件卡目视验收（`V3-dev`，Pixel_10 debug）：用户确认无问题；**看聊天前先关闭 Settings → Verbose Mode**，verbose 会把 `role`/`session_id`/`_display_content` 等 metadata 画进气泡，看起来像原始消息泄漏，与系统事件卡无关。
+- 2026-12-21 Hermes Mobile 插件状态卡模拟器 QA（Pixel_10，debug 3.3.10+3019，连接 10.0.2.2 dashboard）：Settings → 通知分区显示 `2.0.4 · 协议 v2 · ready` + `未配对 · 推送未配置`，无报错。
 - **未确认**：运行中会话归档（DB 仍 `archived=0`，推断服务端 `session_busy`，需先 Stop）、`approval.cancelled` 跨客户端取消、`session.reclaimed` 现场事件、删除 UI 入口（后端 DELETE fence 有单测）。
 
 ## 10. 本机构建环境（Windows）

@@ -520,6 +520,47 @@ void main() {
     });
   });
 
+  test('a prompt registered under the root is cleared by the tip alias', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    // The watcher binds the canonical id only: the prompt registers under it.
+    gateway
+      ..resumeRuntime = 'rt-root'
+      ..resumeStored = 'rt-root';
+    await client.activateSession('rt-root');
+    gateway.pushEvent('approval.request', {
+      'kind': 'approval',
+      'session_id': 'rt-root',
+      'prompt_id': 'prompt-root',
+      'execution_generation': 3,
+      'command': 'ls',
+      'choices': ['once', 'deny'],
+    });
+    await _waitFor(() => client.pendingPrompts.value.isNotEmpty);
+
+    // The chat row (a lineage tip) is opened: routing now names the tip.
+    await client.ensureSession('tip-1');
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-1');
+
+    // The server withdraws it: the tip-addressed frame must clear the prompt
+    // that was registered under the root alias.
+    gateway.pushEvent('approval.cancelled', {
+      'session_id': 'rt-root',
+      'request_ids': ['prompt-root'],
+    });
+    await _waitFor(() => client.pendingPrompts.value.isEmpty);
+    expect(client.pendingPrompts.value, isEmpty);
+  });
+
   test(
     'authority activate attaches with resume, not session.activate',
     () async {
@@ -636,6 +677,143 @@ void main() {
     expect(client.gatewaySessionIdFor('draft-1'), 'rt-created');
     expect(client.gatewaySessionIdFor('stored-created'), 'rt-created');
     expect(client.mobileSessionIdForGateway('rt-created'), 'stored-created');
+  });
+
+  test('a lineage tip wins over the canonical id binding', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    // watcher：authority 下 activateSession 走 session.resume，用 chat_id
+    // 建下 canonical 绑定（key == runtime）。
+    gateway.resumeRuntime = 'rt-root';
+    await client.activateSession('rt-root');
+    // 用户从列表行（压缩链 tip）打开同一会话。
+    await client.ensureSession('tip-1');
+
+    expect(client.gatewaySessionIdFor('rt-root'), 'rt-root');
+    expect(client.gatewaySessionIdFor('tip-1'), 'rt-root');
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-1');
+  });
+
+  test('a tip bound before the canonical id still wins', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    gateway.resumeRuntime = 'rt-root';
+    await client.ensureSession('tip-1');
+    await client.activateSession('rt-root');
+
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-1');
+  });
+
+  test('a newer lineage tip supersedes an older one', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    gateway
+      ..resumeRuntime = 'rt-root'
+      ..resumeStored = 'tip-old';
+    await client.ensureSession('tip-old');
+    gateway.resumeStored = 'tip-new';
+    await client.ensureSession('tip-new');
+
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-new');
+  });
+
+  test('a draft alias does not outrank the session id itself', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    gateway.resumeKnown = false;
+    await client.ensureSession('draft-1'); // create → rt-created
+    gateway
+      ..resumeKnown = true
+      ..resumeRuntime = 'rt-created';
+    await client.ensureSession('rt-created'); // 列表行：canonical id 本身
+
+    expect(client.mobileSessionIdForGateway('rt-created'), 'rt-created');
+  });
+
+  test('re-binding an older tip makes it the preferred row again', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    gateway.resumeRuntime = 'rt-root';
+    await client.ensureSession('tip-1');
+    await client.ensureSession('tip-2');
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-2');
+
+    await client.ensureSession('tip-1', refresh: true); // 重新打开旧 tip 行
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-1');
+  });
+
+  test('a reconnect re-binds the newest tip last', () async {
+    final gateway = _AuthorityFakeGateway(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    );
+    final client = DesktopGatewayClient.fromConnection(
+      _connection(gateway.baseUrl),
+    );
+    addTearDown(() async {
+      client.close();
+      await gateway.close();
+    });
+
+    gateway.resumeRuntime = 'rt-root';
+    await client.ensureSession('tip-1');
+    await client.ensureSession('tip-2');
+    await client.ensureSession('tip-1', refresh: true);
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-1');
+    final resumesBefore = gateway.resumes.length;
+
+    await gateway.dropSocket();
+    await _waitFor(
+      () => gateway.resumes.length >= resumesBefore + 2,
+      tries: 800,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+
+    expect(client.mobileSessionIdForGateway('rt-root'), 'tip-1');
   });
 
   test(

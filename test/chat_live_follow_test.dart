@@ -202,6 +202,33 @@ void main() {
     expect(find.text('partial'), findsNothing);
     expect(history.messageRequestCount, refetchesWhileFollowing + 1);
   });
+  testWidgets('a follow without an inflight prompt re-reads the transcript', (
+    tester,
+  ) async {
+    final hook = TestDesktopLiveTurnHook();
+    final history = _FollowChatHttpClient();
+    await _pumpChat(tester, hook: hook, history: history);
+    expect(history.messageRequestCount, 1);
+    history.rows = const [
+      {'id': 1, 'role': 'user', 'content': 'hi from desktop'},
+    ];
+
+    hook.handler?.call(
+      _sessionId,
+      const LiveTurnProjection(
+        running: true,
+        status: 'running',
+        streaming: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(history.messageRequestCount, 2);
+    expect(find.text('hi from desktop'), findsOneWidget);
+    expect(find.text(_followingCopy), findsOneWidget);
+    await _dispose(tester);
+  });
   testWidgets('a cold start follows a running turn and settles it', (
     tester,
   ) async {

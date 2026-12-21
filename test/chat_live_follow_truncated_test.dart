@@ -375,6 +375,65 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
   });
+
+  testWidgets('a history refresh while following keeps the streamed text', (
+    tester,
+  ) async {
+    final liveTurn = TestDesktopLiveTurnHook();
+    final asyncHook = TestDesktopAsyncEventHook();
+    final truncation = TestDesktopReplayTruncatedHook();
+    final history = _TruncatedFollowHttpClient();
+    await _pumpChat(
+      tester,
+      history: history,
+      liveTurnHook: liveTurn,
+      truncationHook: truncation,
+      asyncHook: asyncHook,
+    );
+
+    liveTurn.handler?.call(
+      _sessionId,
+      const LiveTurnProjection(
+        running: true,
+        status: 'running',
+        streaming: true,
+      ),
+    );
+    await tester.pump();
+    asyncHook.handler?.call(
+      StreamEvent(
+        type: 'message.delta',
+        data: {'session_id': _sessionId, 'text': 'streamed-token'},
+        sessionId: _sessionId,
+        seq: 1,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('streamed-token'), findsOneWidget);
+
+    // A committed row lands while the turn is still streaming: the replace
+    // below really replaces the transcript (the count proves it).
+    history.rows = const [
+      {'id': 1, 'role': 'user', 'content': 'hi'},
+    ];
+    final refetchesWhileFollowing = history.messageRequestCount;
+    truncation.handler?.call(_sessionId); // 触发一次 _fetchMessages 整体替换
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      history.messageRequestCount,
+      greaterThan(refetchesWhileFollowing),
+      reason: 'the truncated window is repaired by re-reading history',
+    );
+    expect(find.text('hi'), findsOneWidget);
+    expect(
+      find.text('streamed-token'),
+      findsOneWidget,
+      reason: '历史替换后重放投影不能把已流式的文本清空',
+    );
+    await _dispose(tester);
+  });
 }
 
 Future<void> _pumpChat(

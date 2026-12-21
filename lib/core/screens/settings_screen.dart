@@ -9,12 +9,14 @@ import '../services/config_backup_service.dart';
 import '../services/connection_manager.dart';
 import '../services/app_update_service.dart';
 import '../services/keep_alive_controller.dart';
+import '../services/mobile_connector_client.dart';
 import '../services/notification_prefs.dart';
 import '../services/plugin_capability_store.dart';
 import '../services/turn_notification_service.dart';
 import '../widgets/config_backup_card.dart';
 import '../widgets/chat_density_settings_card.dart';
 import '../widgets/fallback_models.dart';
+import '../widgets/mobile_connector_status_card.dart';
 import '../widgets/plugin_settings_card.dart';
 import '../widgets/theme_palette_picker.dart';
 import '../widgets/update_available_dialog.dart';
@@ -494,8 +496,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // ---- Section: Notifications ----
         _buildSectionHeader(context.l10n.notifications),
         const _NotificationSettings(),
-        const SizedBox(height: 16),
-
+        const SizedBox(height: 12),
+        MobileConnectorStatusCard(
+          client: MobileConnectorClient(
+            dashboard: _client,
+            profile: widget.connection.gatewayProfile,
+          ),
+        ),
         const SizedBox(height: 16),
 
         // ---- Section: Voice ----

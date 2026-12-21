@@ -2860,6 +2860,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get user_todo_view => '查看';
+
+  @override
+  String get mobile_connector_unavailable => 'Hermes Mobile 插件未安装或未启用';
+
+  @override
+  String mobile_connector_ready(String version, int protocol, String state) {
+    return '$version · 协议 v$protocol · $state';
+  }
+
+  @override
+  String get mobile_connector_not_paired => '未配对 · 推送未配置';
+
+  @override
+  String mobile_connector_paired(String source) {
+    return '网关已配对（$source）· 本 App 尚未接入推送';
+  }
+
+  @override
+  String get mobile_connector_error => '读取插件状态失败';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -5718,4 +5737,23 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get user_todo_view => '查看';
+
+  @override
+  String get mobile_connector_unavailable => 'Hermes Mobile 插件未安装或未启用';
+
+  @override
+  String mobile_connector_ready(String version, int protocol, String state) {
+    return '$version · 协议 v$protocol · $state';
+  }
+
+  @override
+  String get mobile_connector_not_paired => '未配对 · 推送未配置';
+
+  @override
+  String mobile_connector_paired(String source) {
+    return '网关已配对（$source）· 本 App 尚未接入推送';
+  }
+
+  @override
+  String get mobile_connector_error => '读取插件状态失败';
 }

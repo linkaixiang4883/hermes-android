@@ -825,5 +825,10 @@
   "user_todo_mark_complete": "标记完成",
   "user_todo_reopen_action": "重新打开",
   "user_todo_archive_action": "归档",
-  "user_todo_view": "查看"
+  "user_todo_view": "查看",
+  "mobile_connector_unavailable": "Hermes Mobile 插件未安装或未启用",
+  "mobile_connector_ready": "{version} · 协议 v{protocol} · {state}",
+  "mobile_connector_not_paired": "未配对 · 推送未配置",
+  "mobile_connector_paired": "网关已配对（{source}）· 本 App 尚未接入推送",
+  "mobile_connector_error": "读取插件状态失败"
 }

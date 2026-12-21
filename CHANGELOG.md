@@ -4,6 +4,38 @@ All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release notes for
 versions prior to 1.0.7 are in the **What's new** sections of the [README](README.md).
 
+## [3.3.11] - 2026-12-21
+
+### Build 3020
+
+- Android versionCode base is `3020` (arm64 effective `30202`); a patch
+  release on the fork-owned 3.3 line.
+
+### Chat sync
+
+- Fixed live events for compressed-chain (lineage) sessions landing on the
+  wrong binding: the mobile-id lookup now prefers the stored-key list row over
+  the session's canonical id, and the most recently bound row wins, so the
+  opened chat receives its stream, completion and prompt updates again.
+- Prompt and approval clearing now matches the full alias set. External follow
+  re-reads the transcript when it has no in-flight prompt, keeps already
+  streamed text across a history refresh, retries its follow-prompt read,
+  orders history responses and drops stale bindings.
+
+### Hermes Mobile connector status
+
+- Settings -> Notifications shows a read-only status card for the official
+  `hermes-mobile-app-connector` plugin (plugin version, protocol, state and
+  pairing source). A missing plugin (404 `Not Found`), an unauthenticated
+  session and an unknown profile are reported distinctly, with a retry action.
+- Added `MobileConnectorClient` (setup / pair status / pair / unpair) with 14
+  tests and 6 widget tests for the card. Pairing actions stay out of the UI
+  until a push relay exists.
+
+### Maintenance
+
+- 2010 tests passing; `flutter analyze --no-pub --fatal-infos` clean.
+
 ## [3.3.10] - 2026-12-19
 
 ### Build 3019

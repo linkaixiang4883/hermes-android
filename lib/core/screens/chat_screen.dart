@@ -879,6 +879,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// gateway stops reporting the turn.
   LiveTurnProjection? _followProjectionSource;
 
+  /// 本轮跟随已渲染的助手文本：历史整体替换后重放投影时用它兜底，
+  /// 因为无 inflight 的 resume 快照 assistant 为空。
+  String _followStreamedText = '';
+
+  /// A followed turn's prompt could not be read back yet (a history read was
+  /// in flight, or a reattach resync owns the fetch). Retried once it settles.
+  bool _followPromptRefetchPending = false;
+
+  /// Monotonic serial of [_fetchMessages] calls, and of the newest one whose
+  /// response was applied: a response that lands after a later one replaced
+  /// the transcript is stale and dropped.
+  int _historyFetchSerial = 0;
+  int _historyAppliedSerial = 0;
+
   /// Highest stream `seq` this screen has already applied while following,
   /// keyed by the frame's turn scope (`''` for the unscoped transport stream).
   ///
@@ -1971,6 +1985,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         assistant['_gateway_pending_response'] == true &&
         assistant['_follow_projection'] != true;
     final userText = projection.user.trim();
+    // A re-projection of the SAME snapshot (the history-replace path) must
+    // keep what has already streamed — the authority's snapshot carries no
+    // assistant text, and a stale one is shorter than the deltas. A NEW
+    // snapshot (a later resume, or a new turn after a missed terminal frame)
+    // brings its own text and replaces the buffer.
+    final replaying = identical(projection, _followProjectionSource);
+    final assistantText = replaying && _followStreamedText.isNotEmpty
+        ? _followStreamedText
+        : projection.assistant;
     setState(() {
       _followLiveTurn = true;
       _streaming = true;
@@ -1986,6 +2009,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // (see [_reapplyFollowedProjection]). A locally pending reply is never
       // recorded: it owns its bubbles, and it is not a followed turn.
       _followProjectionSource = projection;
+      _followStreamedText = assistantText;
       final lastUser = _messages.lastWhere(
         (message) => message['role'] == 'user',
         orElse: () => const <String, dynamic>{},
@@ -2001,7 +2025,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _messages.removeWhere((message) => message['_follow_projection'] == true);
       _messages.add({
         'role': 'assistant',
-        'content': projection.assistant,
+        'content': assistantText,
         'timestamp': _messageTimestampNow(),
         '_gateway_pending_response': true,
         '_follow_projection': true,
@@ -2013,7 +2037,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // so a manual scroll away (and back) can re-arm it.
       _scrollCoordinator.beginStreaming(isNearEnd: _isNearEnd());
     }
+    // A resume snapshot without an inflight prompt (the authority's shape)
+    // gives the follow no user row; the prompt is already committed, so one
+    // history read puts it on screen. Skip it on a re-projection of the same
+    // snapshot (that path already is a history replace), while the initial
+    // hydration is still in flight, and for a local submit.
+    if (!replaying && userText.isEmpty && !localPending) {
+      _scheduleFollowPromptRefetch();
+    }
     _scheduleStreamingFollow();
+  }
+
+  /// Reads the transcript once so a followed turn's prompt reaches the screen
+  /// (the authority's resume snapshot carries no `inflight` prompt). Skipped
+  /// while another history read is in flight or a reattach resync owns the
+  /// fetch; those paths retry through [_retryFollowPromptRefetch].
+  void _scheduleFollowPromptRefetch() {
+    if (!_followLiveTurn || _localSubmitActive) return;
+    if (_loading || _pendingReattachResync) {
+      _followPromptRefetchPending = true;
+      return;
+    }
+    _followPromptRefetchPending = false;
+    unawaited(_fetchMessages());
+  }
+
+  /// Runs the deferred follow prompt read once its blocker cleared.
+  void _retryFollowPromptRefetch() {
+    if (!_followPromptRefetchPending) return;
+    if (!_followLiveTurn) {
+      _followPromptRefetchPending = false;
+      return;
+    }
+    if (_loading || _pendingReattachResync) return;
+    _followPromptRefetchPending = false;
+    unawaited(_fetchMessages());
   }
 
   /// Leaves follow mode: there is no running turn to follow any more.
@@ -2028,6 +2086,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // The snapshot goes with the follow: it describes a turn the gateway has
       // stopped reporting.
       _followProjectionSource = null;
+      _followStreamedText = '';
       _streaming = false;
       _sending = false;
       if (identical(_gatewayTurnStatus, _followLiveTurnStatus)) {
@@ -2570,6 +2629,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _fetchMessages({String? sessionId}) async {
     if (_pendingReattachResync && sessionId == null) return;
+    final fetchSerial = ++_historyFetchSerial;
     final responseGeneration = _responseGeneration;
     final hadTranscript = _messages.isNotEmpty;
     final oldOffset = _scrollController.hasClients
@@ -2587,6 +2647,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       final messages = await _getRecentMessages(sessionId ?? widget.session.id);
       if (!mounted) return;
+      // A later read already replaced the transcript: this response is stale.
+      if (fetchSerial < _historyAppliedSerial) return;
+      _historyAppliedSerial = fetchSerial;
       // A remote turn can start while history is still hydrating. Its local
       // optimistic messages and stream are newer than this response, so never
       // replace them with a stale transcript page.
@@ -2650,6 +2713,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _loading = false;
       });
     }
+    // A read that blocked the follow's prompt fetch has settled: try it now.
+    _retryFollowPromptRefetch();
   }
 
   Future<List<Map<String, dynamic>>> _getRecentMessages(String sessionId) {
@@ -2855,6 +2920,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _reattachLegacyTerminalWatermark = 0;
     _reattachRetryAttempt = 0;
     _reattachGeneration += 1;
+    _retryFollowPromptRefetch();
   }
 
   bool get _canRunReattachResync =>
@@ -4689,7 +4755,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (assistant == null) return;
         final current = assistant['content']?.toString() ?? '';
         if (current.isEmpty) _registerMaterializedAssistantMessage();
-        assistant['content'] = '$current$token';
+        final next = '$current$token';
+        assistant['content'] = next;
+        if (_followLiveTurn &&
+            assistant['_gateway_pending_response'] == true) {
+          _followStreamedText = next;
+        }
       });
       _scheduleStreamingFollow();
       return;
@@ -4710,6 +4781,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _registerMaterializedAssistantMessage();
         }
         assistant['content'] = transition.sealedText;
+        if (_followLiveTurn &&
+            assistant['_gateway_pending_response'] == true) {
+          _followStreamedText = transition.sealedText;
+        }
         if (transition.startsNewMessage) {
           assistant['_gateway_interim'] = true;
           _markAssistantComplete(assistant);

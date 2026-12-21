@@ -5089,6 +5089,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View'**
   String get user_todo_view;
+
+  /// No description provided for @mobile_connector_unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes Mobile plugin not installed or not enabled'**
+  String get mobile_connector_unavailable;
+
+  /// Hermes Mobile connector plugin version, protocol version and state.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} · protocol v{protocol} · {state}'**
+  String mobile_connector_ready(String version, int protocol, String state);
+
+  /// No description provided for @mobile_connector_not_paired.
+  ///
+  /// In en, this message translates to:
+  /// **'Not paired · push not configured'**
+  String get mobile_connector_not_paired;
+
+  /// Gateway-side pairing source; this app has no push receiver yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway paired ({source}) · this app has no push yet'**
+  String mobile_connector_paired(String source);
+
+  /// No description provided for @mobile_connector_error.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read connector status'**
+  String get mobile_connector_error;
 }
 
 class _AppLocalizationsDelegate
