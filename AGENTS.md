@@ -78,34 +78,42 @@ flutter run -d <device-id> --target=test_driver/app.dart --debug --no-pub
 
 ## 4. 分支、版本与发布
 
+> **通道锁定：本仓所有改动（含有关联 issue 的）一律走 `git-workflow` §3 本地开发流程，不开 PR、不建 worktree；唯一例外是站主当次明说开 PR（先停下按 §2 确认）。**（先读这行再碰 git）稳定分支 `V3`，本地开发分支 `V3-dev`（自由提交含 WIP、**永不推远端、没有 upstream tracking**）。技能里的项目示例与别的仓做法不要抄到本仓，尤其**不得删除/改名 `V3-dev`、不得把本地开发分支改成任务分支推远端**。本节与技能不一致时以本节为准。
+
+- **名字对照（照抄命令前先对这一行）**：远端只有 `fork`（本仓；push 用显式 SSH 地址、见发版步骤，不改 remote URL）和 `upstream`（上游，**只 fetch、永不 push**）；**没有 `origin`**。稳定分支是 `V3`（不是 `master`），本地开发分支是 `V3-dev`（不是 `develop`）。命令里出现 `origin`/`master`/`develop` 先停下对照本行，不要直接执行。
+
 | 分支 | 角色 | 规则 |
 |---|---|---|
-| `main` | 上游镜像 | 只允许快进：`git switch main && git merge --ff-only upstream/main`；禁止手改、禁止在 main 开发 |
+| `main` | 上游镜像 | 只允许快进：`git fetch upstream && git switch main && git merge --ff-only upstream/main`；禁止手改、禁止在 main 开发、禁止向 `upstream` 推任何东西 |
 | `V2` | 2.x 稳定线（2.1.33） | 冻结；不加新功能，未经用户许可不得改写 |
-| `V3` | fork 3.x 发布线（当前 3.3.11） | 只接受 V3-dev 的 squash；历史线性；**只有这里的发布合入可改版本号** |
-| `V3-dev` | 3.x 开发分支 | 日常提交，WIP 不限；**永不推远端**；**不得改版本号** |
+| `V3` | fork 3.x 发布线（当前 3.3.11） | **平时不动**；只在发版时接受 `V3-dev` 的一条发布 squash；历史线性；**只有发布 commit 可改版本号** |
+| `V3-dev` | 3.x 本地开发分支 | 日常提交（含 WIP）全部在这里；**永不推远端、没有 tracking、不得改名/删除**；相对 `V3` **不得改任何版本文件**（判据见版本规则） |
 
-一次功能的标准动作：
+日常改动（不发版）：
 
-1. `git switch V3-dev` → 改代码 → 改 ARB 时 `flutter gen-l10n` → `flutter analyze --no-pub --fatal-infos`（0）→ `flutter test --no-pub`（全绿）。
-2. 报告用户并取得许可。
-3. `git switch V3` → `git merge --squash V3-dev` → 一条功能级 commit → 经许可后 `git push fork V3`。**只有本次要发布才在该 commit 里改版本号；普通功能/文档合入保持版本不变。**
-4. `git switch V3-dev && git reset --hard V3` 回到同一基点；第 3 步前先确认 `git diff V3 V3-dev` 为空。
+1. `git switch V3-dev` → 改代码 → 改 ARB 时 `flutter gen-l10n` → `flutter analyze --no-pub --fatal-infos`（0）→ `flutter test --no-pub`（全绿）→ commit（可含 WIP，无需逐次请示）。
+2. 汇报改了什么、门禁结果，然后**停在这里**：不合 `V3`、不推远端、不打 tag、不改版本文件。攒到发版或等用户另行指示。
+3. 工作区只有一个：主工作区（本仓根目录，在 `V3-dev` 上干活）。`git worktree list` 里若有仓外 detached 探针 checkout，不要在那里开发/提交；不要新建 `.worktrees/`。
+
+发版（只在口令「走git流程发版」后；`V3` 只在这里变动）：
+
+1. 量差：`git log --oneline V3..V3-dev` + `git diff --shortstat V3 V3-dev`。squash 会带入全部未发布提交，CHANGELOG 必须覆盖它们。
+2. `git switch V3` → `git merge --squash V3-dev` → **验树**：`git diff --cached --stat V3-dev` 应为空（此时 staged 树等于 `V3-dev` 树；`merge --squash` 可能打印 Fast-forward，但 HEAD 不动，须以 `git status` 看到 staged 为准）。有差异先查，不要提交。
+3. 同一 commit 里改齐版本五处：`pubspec.yaml` 的 `version`、两个 workflow 的 `REQUIRED_BASE_VERSION_CODE`、`test/release_identity_test.dart`（versionName/base/`greaterThan`/arm64 code/两处 workflow 断言）、README、CHANGELOG 正式版本段（§1 当前版本与 §9 门禁计数同步）。base 只 `+1`。
+4. 改完先跑 identity 测试（`flutter test --no-pub test/release_identity_test.dart`）→ `git commit -m "release: Hermes Android <version>+<code>"`（正文 `Upstream-Base: v3.2.8`、`Upstream-Commit: aec3041`）→ 跑 analyze + 全量 test 全绿 → 才打 tag：`git tag -a v<version> -m "Hermes Android <version>+<code>"`。
+5. 分别推送并对账：`git push git@github.com:linkaixiang4883/hermes-android.git V3` 与同地址推 `v<version>`（`fork` remote 是 HTTPS、对本仓无写权限会 403；不改 remote URL，推送时显式用 SSH 地址）→ `git ls-remote git@github.com:linkaixiang4883/hermes-android.git refs/heads/V3 refs/tags/v<version> 'refs/tags/v<version>{}'`：远端 `V3` 与 peeled tag 都应等于 HEAD，远端不应有 `V3-dev`。禁止 `git push --tags`。
+6. 从干净的 `V3`（`git status` 干净、`HEAD == tag`）构建发布包：执行 `flutter build apk --release --split-per-abi`，用 `C:/Users/<user>/.android/debug.keystore` 补签（当前 fork 测试包；正式发布须匹配已安装签名），`apksigner verify --print-certs` + `aapt2 dump badging` 核对 arm64 `base×10+2`，产物复制到 `release-apks/hermes-android-<version>-<base>-<abi>.apk`。发布 APK 只能从 `V3` 的发布提交构建；`V3-dev` 的构建只用于本地验证，不能分发。
+7. `git switch V3-dev && git reset --hard V3` 回到同一基点。reset 前工作区必须干净；有未提交改动先处理（提交或 stash），不要让 reset 吞掉它。
 
 版本规则（防爆炸）：
 
-- **只有 `V3-dev → V3` 的发布合入可以修改版本号**。`V3-dev` 上的功能、文档、WIP 提交一律不得改 `pubspec.yaml` 的 `version`、两个 workflow 的 `REQUIRED_BASE_VERSION_CODE`、`test/release_identity_test.dart`，也不得改 README/CHANGELOG 的当前版本号。
-- 每次 fork 发布只递增 `+` 后的 versionCode base（当前 `3020`；arm64 = base×10+2 = `30202`），且只在发布合入时 `+1`；不发版就完全不动版本号。
-- `3.2.8` 是最后一个与上游对齐的 `versionName`；之后 V3 的 `versionName` 由 fork 自主决定，但同样只能在发布合入时修改，不能在 `V3-dev` 提前写。
-- 改版本号必须同步 `pubspec.yaml`、`.github/workflows/release.yml`、`.github/workflows/pr-quality.yml`、`test/release_identity_test.dart`、README/CHANGELOG；不要只改一处。
-- 版本号爆炸的典型来源：每个功能/提交都 bump、反复 squash 重写时重复 bump、跟着上游 tag 改 `versionName`；全部禁止。
+- **只有上一步的发布 commit 可以改版本号**。`V3-dev` 上的任何 commit 不得改 `pubspec.yaml` 的 `version`、两个 workflow 的 `REQUIRED_BASE_VERSION_CODE`、`test/release_identity_test.dart`，也不得改 README/CHANGELOG 的当前版本号。判据：`git diff V3 V3-dev -- pubspec.yaml .github/workflows/release.yml .github/workflows/pr-quality.yml test/release_identity_test.dart README.md CHANGELOG.md` 应为空。注意：reset 后 `V3-dev` 树里显示已发布版本号（如 `3.3.11+3020`）是正常状态（两分支同树），判据看相对 `V3` 的 diff，不要把数字回退。
+- 每次 fork 发布只把 `+` 后的 base `+1`（当前 `3020`，arm64 = `30202`）；不发版就不动。`3.2.8` 是最后一个与上游对齐的 `versionName`，之后由 fork 自主决定，同样只在发布时改。逐功能 bump、反复 squash 时重复 bump、跟着上游 tag 改 `versionName` 都是版本号爆炸源，全部禁止。
 - **发布只交付本地 `release-apks/` APK，不创建 GitHub Release**；`release.yml` 仅做构建/验证/artifact 上传。
-- 本地发布包：从干净 `V3` / `HEAD == tag` 执行 `flutter build apk --release --split-per-abi`，用 `C:/Users/<user>/.android/debug.keystore` 补签（当前 fork 测试包；正式发布须匹配已安装签名），`apksigner verify --print-certs` + `aapt2 dump badging` 核对 arm64 `base×10+2`，产物复制到 `release-apks/hermes-android-<version>-<base>-<abi>.apk`。
-- 发布 APK 只能从 `V3` 的发布提交构建：构建前确认 `git status` 干净、`HEAD == tag`；`V3-dev` 的构建只用于本地验证，不能分发（否则会出现同 versionName 但含未发布代码的包）。
 - 从上游包切到 fork 时注意：上游 `v3.2.8` 是 base `3036` / arm64 `30362`，高于 fork 的 `3020`/`30202`，且签名不同；必须先卸载上游包再安装 fork APK。
-- 版本 tag 只在**发布**合入 V3 后打（当前 `v3.3.11` = build 3020；历史 `v3.3.10` = build 3019，`v3.3.9` = build 3018，`v3.3.8` = build 3017，`v3.3.7` = build 3016，`v3.3.6` = build 3015，`v3.3.5` = build 3014，`v3.3.4` = build 3013，`v3.3.3` = build 3012，`v3.3.2` = build 3011，`v3.3.1` = build 3010，`v3.3.0` = build 3009，`v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。`pre-*`/`archive/*` 是本地检查点，不推送。
-- CI：`.github/workflows/pr-quality.yml` 跑 analyze/test + versionCode 门禁（`main` 只校验升级 floor，`V3`/`V3-dev` 校验 base）；`release.yml` 仅 `workflow_dispatch`，有 keystore 才产签名包，无 keystore 产 debug 验证包（tag ref 才拒绝）。PR 只对 `main`/`V3`，`V3-dev` 不推远端。
-- 上游策略：**v2.1.20+ 不整条 merge 上游**；`main` 只做对照镜像，按特性移植。发布历史写入 `CHANGELOG.md`。
+- 版本 tag 只在**发布**合入 `V3` 后打（当前 `v3.3.11` = build 3020；历史 `v3.3.10` = build 3019，`v3.3.9` = build 3018，`v3.3.8` = build 3017，`v3.3.7` = build 3016，`v3.3.6` = build 3015，`v3.3.5` = build 3014，`v3.3.4` = build 3013，`v3.3.3` = build 3012，`v3.3.2` = build 3011，`v3.3.1` = build 3010，`v3.3.0` = build 3009，`v3.2.8` = build 3007，`v3.2.8-3008` = build 3008；同一 versionName 的后续 build 用 build-qualified tag）；开发期不打 tag。取上一版用 `git tag -l 'v3.*' --sort=-v:refname | head -1`（裸排序第一名是上游 v4/v5 tag，不是 fork 上一版）。`pre-*`/`archive/*` 是本地检查点，不推送。
+- CI：`.github/workflows/pr-quality.yml` 跑 analyze/test + versionCode 门禁（`main` 只校验升级 floor，`V3`/`V3-dev` 校验 base）；`release.yml` 仅 `workflow_dispatch`，有 keystore 才产签名包，无 keystore 产 debug 验证包（tag ref 才拒绝）。两个 workflow 里的 pull_request/push 触发分支是继承的 CI 配置、不是本仓的贡献流程：本仓不提 PR、不推 `V3-dev`，不要据触发列表开 PR 或推分支。
+- 上游策略：**v2.1.20+ 不整条 merge 上游**；`main` 只做对照镜像（只允许上面的快进），按特性移植。发布历史写入 `CHANGELOG.md`。
 - 根 `.gitattributes` 统一 LF（`* text=auto eol=lf`；二进制单独 `binary`；`*.bat/*.cmd/*.ps1` 强制 CRLF）。改换行策略前先看 `git ls-files --eol`。
 
 ## 5. 协议与部署基线（0.23.x / Webapp）
